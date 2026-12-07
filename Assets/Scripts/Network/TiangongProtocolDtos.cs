@@ -430,4 +430,19 @@ namespace Tiangong.Network
         public bool cap_reached;
         public int combat_bonus;
     }
+
+    [Serializable]
+    public class LoadoutEquipRequest
+    {
+        public string player_id;
+        public int slot;
+    }
+
+    [Serializable]
+    public class LoadoutEquipResponse
+    {
+        public bool ok;
+        public int active_slot;
+        public BuildLoadoutPresetDto preset;
+    }
 }

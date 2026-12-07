@@ -46,6 +46,14 @@ namespace Tiangong.Gameplay
         private BattleSnapshotDto _lastSnapshot;
         private string _activePassVolume = "vol1_spring_fortune";
         private string _activeMapSkinId = "";
+        private BuildLoadoutPresetDto[] _savedLoadouts;
+        private int _activeLoadoutIdx;
+        private string _activeSkill1Id = "skill_pozhen_leizhen";
+        private string _activeSkill2Id = "skill_taiping_lingdun";
+        private string _activeSealId = "seal_pozhen_rui";
+        private string _activeBlueprintId = "twin_duo_bunker";
+        private bool _endlessMode;
+        private string[] _partyAffixes = { "rich_veins" };
 
         // Offline local quick-play sandbox state (active when playing solo without Go server)
         private bool _offlineSandbox;
@@ -120,6 +128,16 @@ namespace Tiangong.Gameplay
             if (UnityEngine.Input.GetKeyDown(KeyCode.E)) CastSkill2();
             if (UnityEngine.Input.GetKeyDown(KeyCode.F)) CastPartyFirework();
             if (UnityEngine.Input.GetKeyDown(KeyCode.R)) ReconnectCoopBattle();
+            if (UnityEngine.Input.GetKeyDown(KeyCode.Tab)) CycleFreeLoadoutPreset();
+            if (UnityEngine.Input.GetKeyDown(KeyCode.V)) ToggleEndlessAndAffix();
+            if (_lastSnapshot != null && _lastSnapshot.encounter != null && _lastSnapshot.encounter.active)
+            {
+                if (UnityEngine.Input.GetKeyDown(KeyCode.Alpha1)) ChooseEncounterOption(0);
+                else if (UnityEngine.Input.GetKeyDown(KeyCode.Alpha2)) ChooseEncounterOption(1);
+                else if (UnityEngine.Input.GetKeyDown(KeyCode.Alpha3)) ChooseEncounterOption(2);
+                else if (UnityEngine.Input.GetKeyDown(KeyCode.T)) RerollEncounter();
+                else if (UnityEngine.Input.GetKeyDown(KeyCode.X)) SkipEncounter();
+            }
 
             if (!_offlineSandbox) return;
             _offlineSimAccum += Time.deltaTime;
@@ -178,6 +196,7 @@ namespace Tiangong.Gameplay
                     SetStatus($"欢迎 {resp.nickname} · 灵玉 {resp.spirit_jade} · 永久通行证[{_activePassVolume}] XP {resp.pass_xp} · 0数值公平");
                     LoadFairStoreCatalog();
                     LoadRotationStatus();
+                    LoadFreeLoadouts();
                 });
             });
         }
@@ -403,14 +422,14 @@ namespace Tiangong.Gameplay
                     _offlineEnemies[i].hp -= 60;
                     if (_offlineEnemies[i].hp <= 0) _offlineEnemies.RemoveAt(i);
                 }
-                SetStatus("释放免费掌阵技【紫霄雷阵】+【破阵锐印】触发技印共鸣（冷却返还 30%）！");
+                SetStatus($"释放免费五行掌阵技【{_activeSkill1Id}】+【{_activeSealId}】触发技印共鸣（0 付费数值）！");
                 EmitOfflineSnapshot();
                 return;
             }
             networkClient?.SendBattleMessage(new BattleClientMessage
             {
                 type = "cast_skill",
-                skill_id = "skill_pozhen_leizhen",
+                skill_id = _activeSkill1Id,
                 x = tile.x,
                 y = tile.y
             });
@@ -422,17 +441,119 @@ namespace Tiangong.Gameplay
             if (_offlineSandbox)
             {
                 _offlineCoreHp = Mathf.Min(1200, _offlineCoreHp + 180);
-                SetStatus("释放免费掌阵技【太清灵盾】为全阵护体（0 付费数值）！");
+                SetStatus($"释放免费五行掌阵技【{_activeSkill2Id}】护体/支援（0 付费数值）！");
                 EmitOfflineSnapshot();
                 return;
             }
             networkClient?.SendBattleMessage(new BattleClientMessage
             {
                 type = "cast_skill",
-                skill_id = "skill_taiping_lingdun",
+                skill_id = _activeSkill2Id,
                 x = tile.x,
                 y = tile.y
             });
+        }
+
+        public void LoadFreeLoadouts()
+        {
+            if (_auth == null || networkClient == null) return;
+            networkClient.GetJson<LoadoutListResponse>($"/api/v1/loadout/list?player_id={_auth.player_id}", (ok, resp, _) =>
+            {
+                if (!ok || resp == null || !resp.ok || resp.saved_presets == null || resp.saved_presets.Length == 0) return;
+                _savedLoadouts = resp.saved_presets;
+                for (int i = 0; i < _savedLoadouts.Length; i++)
+                {
+                    if (_savedLoadouts[i].slot == resp.active_slot)
+                    {
+                        _activeLoadoutIdx = i;
+                        ApplyPresetLocal(_savedLoadouts[i]);
+                        break;
+                    }
+                }
+            });
+        }
+
+        public void CycleFreeLoadoutPreset()
+        {
+            if (_savedLoadouts == null || _savedLoadouts.Length == 0)
+            {
+                _activeSkill1Id = _activeSkill1Id == "skill_pozhen_leizhen" ? "skill_lihuo_fenzhen" : "skill_pozhen_leizhen";
+                _activeSealId = _activeSkill1Id == "skill_lihuo_fenzhen" ? "seal_lihuo_zhuo" : "seal_pozhen_rui";
+                SetStatus($"已切换免费五行流派：Q={_activeSkill1Id} E={_activeSkill2Id} 阵印={_activeSealId}");
+                return;
+            }
+            _activeLoadoutIdx = (_activeLoadoutIdx + 1) % _savedLoadouts.Length;
+            var preset = _savedLoadouts[_activeLoadoutIdx];
+            ApplyPresetLocal(preset);
+            if (_auth != null && networkClient != null)
+            {
+                networkClient.PostJson<LoadoutEquipRequest, LoadoutEquipResponse>("/api/v1/loadout/equip", new LoadoutEquipRequest
+                {
+                    player_id = _auth.player_id,
+                    slot = preset.slot
+                }, (ok, resp, _) =>
+                {
+                    if (ok && resp != null && resp.ok && resp.preset != null)
+                        SetStatus($"已装配免费流派槽 {resp.active_slot}【{resp.preset.name}】(Q:{resp.preset.skill_1_id} E:{resp.preset.skill_2_id} 印:{resp.preset.seal_id})");
+                });
+            }
+        }
+
+        private void ApplyPresetLocal(BuildLoadoutPresetDto p)
+        {
+            if (p == null) return;
+            if (!string.IsNullOrEmpty(p.skill_1_id)) _activeSkill1Id = p.skill_1_id;
+            if (!string.IsNullOrEmpty(p.skill_2_id)) _activeSkill2Id = p.skill_2_id;
+            if (!string.IsNullOrEmpty(p.seal_id)) _activeSealId = p.seal_id;
+            if (!string.IsNullOrEmpty(p.blueprint_id)) _activeBlueprintId = p.blueprint_id;
+        }
+
+        public void ToggleEndlessAndAffix()
+        {
+            _endlessMode = !_endlessMode;
+            _partyAffixes = _endlessMode ? new[] { "rich_veins", "fast_waves", "endless_mode" } : new[] { "rich_veins" };
+            string modeStr = _endlessMode ? "endless" : "standard";
+            if (_auth == null || _party == null || networkClient == null)
+            {
+                SetStatus($"下次建房模式已切为 [{modeStr}] · 词缀: {string.Join(",", _partyAffixes)}");
+                return;
+            }
+            networkClient.PostJson<PartyActionRequest, PartyStateResponse>("/api/v1/party/affix", new PartyActionRequest
+            {
+                player_id = _auth.player_id,
+                room_code = _party.room_code,
+                mode = modeStr,
+                map_id = _party.map_id,
+                affixes = _partyAffixes
+            }, (ok, resp, _) =>
+            {
+                if (ok && resp != null && resp.ok)
+                {
+                    _party = resp;
+                    SetStatus($"房间 {resp.room_code} 已切换模式 [{resp.mode}] · 词缀: {string.Join(",", resp.affixes)}");
+                }
+            });
+        }
+
+        public void ChooseEncounterOption(int idx)
+        {
+            if (_lastSnapshot?.encounter == null || !_lastSnapshot.encounter.active || _lastSnapshot.encounter.options == null) return;
+            if (idx < 0 || idx >= _lastSnapshot.encounter.options.Length) return;
+            var opt = _lastSnapshot.encounter.options[idx];
+            networkClient?.SendBattleMessage(new BattleClientMessage { type = "choose_encounter", choice_id = opt.id });
+            SetStatus($"已选择波次奇遇【{opt.title}】");
+        }
+
+        public void RerollEncounter()
+        {
+            networkClient?.SendBattleMessage(new BattleClientMessage { type = "reroll_encounter" });
+            SetStatus("已触发波次奇遇重随");
+        }
+
+        public void SkipEncounter()
+        {
+            networkClient?.SendBattleMessage(new BattleClientMessage { type = "skip_encounter" });
+            SetStatus("已跳过波次奇遇并兑换灵矿补给");
         }
 
         public void CastPartyFirework()
@@ -482,10 +603,10 @@ namespace Tiangong.Gameplay
             networkClient.PostJson<PartyActionRequest, PartyStateResponse>("/api/v1/party/create", new PartyActionRequest
             {
                 player_id = _auth.player_id,
-                mode = "standard",
+                mode = _endlessMode ? "endless" : "standard",
                 map_id = "jade_spring_realm",
                 max_waves = 5,
-                affixes = new[] { "rich_veins" }
+                affixes = _partyAffixes
             }, (ok, resp, err) =>
             {
                 if (!ok || resp == null || !resp.ok)
@@ -696,7 +817,7 @@ namespace Tiangong.Gameplay
             networkClient?.SendBattleMessage(new BattleClientMessage
             {
                 type = "deploy_blueprint",
-                blueprint_id = "twin_duo_bunker",
+                blueprint_id = _activeBlueprintId,
                 tile_x = origin.x,
                 tile_y = origin.y
             });
@@ -760,6 +881,13 @@ namespace Tiangong.Gameplay
             }
 
             bool springWealthSkin = _activeMapSkinId == "map_skin_spring_wealth_set";
+            if (snap.encounter != null && snap.encounter.active && snap.encounter.options != null && snap.encounter.options.Length > 0)
+            {
+                var labels = new List<string>(snap.encounter.options.Length);
+                for (int i = 0; i < snap.encounter.options.Length; i++)
+                    labels.Add($"[{i + 1}]{snap.encounter.options[i].title}");
+                SetStatus($"波次奇遇：{string.Join(" ", labels)} | T重随(剩{snap.encounter.rerolls_left}) | X跳过(+{snap.encounter.skip_copper_bonus}铜/{snap.encounter.skip_lead_bonus}铅)");
+            }
             SyncBuildings(snap.buildings, springWealthSkin);
             SyncEnemies(snap.enemies);
             SyncProjectiles(snap.projectiles, springWealthSkin);
