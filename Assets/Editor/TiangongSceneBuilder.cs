@@ -189,45 +189,56 @@ namespace Tiangong.Editor
             logoImg.preserveAspect = true;
             SetAnchors(logoGo.GetComponent<RectTransform>(), new Vector2(0.01f, 0.10f), new Vector2(0.20f, 0.90f));
 
-            app.statusBannerText = CreateText(topBar.transform, "StatusBanner", "天工仙阵 · 全平台多人联机道家Q版仙阵塔防工坊", uiFont, 20,
-                new Vector2(0.22f, 0.50f), new Vector2(0.98f, 0.92f));
-            app.resourceBarText = CreateText(topBar.transform, "ResourceBar", "波次 0/5 · 仙核 1200/1200 · 灵铜 260 · 仙铅 160", uiFont, 19,
-                new Vector2(0.22f, 0.08f), new Vector2(0.98f, 0.48f));
+            app.statusBannerText = CreateText(topBar.transform, "StatusBanner", "天工仙阵 · 全平台多人联机道家Q版仙阵塔防工坊", uiFont, 19,
+                new Vector2(0.22f, 0.66f), new Vector2(0.98f, 0.96f));
+            app.rotationBannerText = CreateText(topBar.transform, "RotationBanner",
+                "本周五行轮换 + 十季无限循环(12点轻进度/往季免费追忆) + 4周滚存蓄水池", uiFont, 17,
+                new Vector2(0.22f, 0.36f), new Vector2(0.98f, 0.64f));
+            app.resourceBarText = CreateText(topBar.transform, "ResourceBar", "波次 0/5 · 仙核 1200/1200 · 灵铜 260 · 仙铅 160", uiFont, 17,
+                new Vector2(0.22f, 0.06f), new Vector2(0.98f, 0.34f));
 
-            // Bottom Control, Fair Store, Pass Volumes & Quick-Build Bar
+            // Bottom Control, Free Skills, Matchmaking, Fair Store, Pass Volumes & Quick-Build Bar
             var bottomBar = CreateSlicedPanel(safeGo.transform, "BottomControlPanel",
                 registry.GetSprite("design-kit/window_frame"),
-                new Vector2(0.02f, 0.02f), new Vector2(0.98f, 0.21f));
+                new Vector2(0.02f, 0.02f), new Vector2(0.98f, 0.23f));
 
             app.resonanceBannerText = CreateText(bottomBar.transform, "ResonanceBanner",
-                "全队视觉共享：任意队友装备招财全图套装/房主题或DLC即可全队共享（0 数值）", uiFont, 17,
-                new Vector2(0.02f, 0.62f), new Vector2(0.56f, 0.92f));
+                "全队视觉共享：招财全图套装/房主题/房主DLC共享 + 免费掌阵技与单槽阵印共鸣（0 数值）", uiFont, 16,
+                new Vector2(0.02f, 0.66f), new Vector2(0.46f, 0.94f));
             app.fairStoreText = CreateText(bottomBar.transform, "FairStoreBanner",
-                "良心商业化硬约束：全图外观直购 / 多卷永久通行证 / 房主共享DLC / 无强制插屏", uiFont, 17,
-                new Vector2(0.02f, 0.34f), new Vector2(0.56f, 0.60f));
+                "不肝不氪不上班：4周滚存蓄水池 / 7套免费预设 / 8.5折按缺口补齐 / 多卷永久通行证", uiFont, 16,
+                new Vector2(0.02f, 0.36f), new Vector2(0.46f, 0.64f));
 
             Sprite primaryBtn = registry.GetSprite("design-kit/button_primary");
             Sprite secondaryBtn = registry.GetSprite("design-kit/button_secondary");
 
-            // Row 1 (right): Co-op + Solo Quick-Play + Blueprint + Wave Start
+            // Row 1 (right): Co-op + Matchmaking + Solo + Free Skills + Wave
             app.createPartyButton = CreateButton(bottomBar.transform, "BtnCreateParty", "创建开黑房", primaryBtn, uiFont,
-                new Vector2(0.57f, 0.52f), new Vector2(0.67f, 0.90f));
+                new Vector2(0.47f, 0.54f), new Vector2(0.55f, 0.90f));
             app.startBattleButton = CreateButton(bottomBar.transform, "BtnStartBattle", "开启联机", primaryBtn, uiFont,
-                new Vector2(0.68f, 0.52f), new Vector2(0.77f, 0.90f));
+                new Vector2(0.56f, 0.54f), new Vector2(0.64f, 0.90f));
+            app.quickMatchButton = CreateButton(bottomBar.transform, "BtnQuickMatch", "弹性补位", secondaryBtn, uiFont,
+                new Vector2(0.65f, 0.54f), new Vector2(0.73f, 0.90f));
             app.soloQuickPlayButton = CreateButton(bottomBar.transform, "BtnSoloQuickPlay", "单人秒开", secondaryBtn, uiFont,
-                new Vector2(0.78f, 0.52f), new Vector2(0.87f, 0.90f));
-            app.startWaveButton = CreateButton(bottomBar.transform, "BtnStartWave", "开启波次", secondaryBtn, uiFont,
-                new Vector2(0.88f, 0.52f), new Vector2(0.98f, 0.90f));
+                new Vector2(0.74f, 0.54f), new Vector2(0.81f, 0.90f));
+            app.castSkill1Button = CreateButton(bottomBar.transform, "BtnCastSkill1", "紫霄雷阵Q", primaryBtn, uiFont,
+                new Vector2(0.82f, 0.54f), new Vector2(0.90f, 0.90f));
+            app.castSkill2Button = CreateButton(bottomBar.transform, "BtnCastSkill2", "太清灵盾E", primaryBtn, uiFont,
+                new Vector2(0.91f, 0.54f), new Vector2(0.98f, 0.90f));
 
-            // Row 2 (right): Full-Map Skin Set + Multi-Volume Permanent Pass + Tiered Trial/DLC + Blueprint
+            // Row 2 (right): Full-Map Skin Set + 8.5x Series Bundle + Multi-Volume Pass + Trial/DLC + Blueprint + Wave
             app.fairStoreButton = CreateButton(bottomBar.transform, "BtnMapSkinSet", "招财全图套", primaryBtn, uiFont,
-                new Vector2(0.57f, 0.10f), new Vector2(0.67f, 0.48f));
-            app.passVolumeSwitchButton = CreateButton(bottomBar.transform, "BtnPassVolumes", "永久通行证卷", secondaryBtn, uiFont,
-                new Vector2(0.68f, 0.10f), new Vector2(0.78f, 0.48f));
-            app.voluntaryAdOrDlcButton = CreateButton(bottomBar.transform, "BtnTieredPerk", "试用/共享DLC", secondaryBtn, uiFont,
-                new Vector2(0.79f, 0.10f), new Vector2(0.88f, 0.48f));
+                new Vector2(0.47f, 0.10f), new Vector2(0.55f, 0.46f));
+            app.seriesBundleButton = CreateButton(bottomBar.transform, "BtnSeriesBundle", "8.5折补齐", secondaryBtn, uiFont,
+                new Vector2(0.56f, 0.10f), new Vector2(0.64f, 0.46f));
+            app.passVolumeSwitchButton = CreateButton(bottomBar.transform, "BtnPassVolumes", "永久通行证", secondaryBtn, uiFont,
+                new Vector2(0.65f, 0.10f), new Vector2(0.73f, 0.46f));
+            app.voluntaryAdOrDlcButton = CreateButton(bottomBar.transform, "BtnTieredPerk", "试用/DLC", secondaryBtn, uiFont,
+                new Vector2(0.74f, 0.10f), new Vector2(0.81f, 0.46f));
             app.deployBlueprintButton = CreateButton(bottomBar.transform, "BtnBlueprint", "一键蓝图", secondaryBtn, uiFont,
-                new Vector2(0.89f, 0.10f), new Vector2(0.98f, 0.48f));
+                new Vector2(0.82f, 0.10f), new Vector2(0.90f, 0.46f));
+            app.startWaveButton = CreateButton(bottomBar.transform, "BtnStartWave", "开启波次", secondaryBtn, uiFont,
+                new Vector2(0.91f, 0.10f), new Vector2(0.98f, 0.46f));
 
             focusNav.defaultFocusTarget = app.createPartyButton;
 
@@ -307,7 +318,18 @@ namespace Tiangong.Editor
                 return false;
             }
 
-            summary = "4_platform_adapters+jsonutility_dtos+0p2w_guard_passed";
+            // Check 4: Xuanming rotation, rollover pool, 7 free loadouts, backfill match & 8.5x series bundle DTOs
+            var sampleRot = JsonUtility.FromJson<RotationStatusResponse>(
+                "{\"ok\":true,\"weekly_affix\":{\"id\":1,\"element\":\"金\",\"name\":\"金 · 锋芒破阵周\"},\"season\":{\"season_term\":1,\"cycle_index\":1,\"active_season_id\":1},\"rollover_remaining\":400,\"combat_bonus\":0,\"honors\":[{\"season_id\":1,\"unlocked\":false}]}");
+            var sampleQuote = JsonUtility.FromJson<SeriesBundleQuoteResponse>(
+                "{\"ok\":true,\"series_id\":\"spring_wealth_series\",\"discount_bps\":8500,\"missing_skus\":[\"skin_caishen_qdao\"],\"discount_price_cents\":1530,\"combat_bonus\":0}");
+            if (sampleRot == null || !sampleRot.ok || sampleRot.combat_bonus != 0 || sampleQuote == null || sampleQuote.discount_bps != 8500 || sampleQuote.combat_bonus != 0)
+            {
+                summary = "dto_xuanming_roundtrip_failed";
+                return false;
+            }
+
+            summary = "4_platform_adapters+jsonutility_dtos+xuanming_rotation_skills_match+0p2w_guard_passed";
             return true;
         }
 

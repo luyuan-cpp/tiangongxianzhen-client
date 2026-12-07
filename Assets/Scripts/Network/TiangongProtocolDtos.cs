@@ -285,13 +285,14 @@ namespace Tiangong.Network
         public string block_type;
         public int rotation;
         public string blueprint_id;
+        public string skill_id;
         public string choice_id;
         public string emote_id;
         public long client_ms;
     }
 
     [Serializable] public class ResourceEntryDto { public string item_id; public int amount; }
-    [Serializable] public class BattlePlayerDto { public string player_id; public string nickname; public string skin_id; public bool online; public float x; public float y; public int built_count; public int kills_assist; public int combat_bonus; }
+    [Serializable] public class BattlePlayerDto { public string player_id; public string nickname; public string skin_id; public bool online; public float x; public float y; public int built_count; public int kills_assist; public string skill_1_id; public float skill_1_cd; public string skill_2_id; public float skill_2_cd; public string seal_id; public int resonance_triggers; public int combat_bonus; }
     [Serializable] public class BuildingDto { public int id; public string block_type; public string sprite_key; public int tile_x; public int tile_y; public int rotation; public int hp; public int max_hp; public bool powered; public float pulse_alpha; public float shield_load; public string owner_id; }
     [Serializable] public class EnemyDto { public int id; public string unit_type; public string sprite_key; public float x; public float y; public int hp; public int max_hp; public float weapon_heat; public bool is_boss; }
     [Serializable] public class ProjectileDto { public int id; public string projectile_type; public string front_sprite_key; public string back_sprite_key; public float x; public float y; public float angle_deg; public bool from_enemy; }
@@ -308,6 +309,8 @@ namespace Tiangong.Network
         public string room_id;
         public string room_code;
         public string map_id;
+        public int weekly_affix_id;
+        public int season_id;
         public int tick;
         public string phase;
         public int wave;
@@ -319,6 +322,8 @@ namespace Tiangong.Network
         public int core_max_hp;
         public string shared_theme_id;
         public string shared_map_skin_id;
+        public string last_skill_event;
+        public string last_firework_by;
         public int combat_bonus;
         public long server_ms;
         public long echo_client_ms;
@@ -333,5 +338,79 @@ namespace Tiangong.Network
         public EncounterStateDto encounter;
         public EmoteBroadcastDto last_emote;
         public SettlementSummaryDto settlement;
+    }
+
+    // Xuanming-inspired rotation, 4-week rollover pool, 7 free loadouts, backfill matchmaking & 8.5x series bundle DTOs
+    [Serializable] public class WeeklyWuxingAffixDto { public int id; public string element; public string name; public string positive_effect; public string challenge_twist; public string recommended_build; public long week_start_ms; public long next_rotate_ms; }
+    [Serializable] public class SeasonThemeDto { public int season_id; public string name; public string honor_title; public string badge_key; public string focus; }
+    [Serializable] public class ActiveSeasonInfoDto { public int season_term; public int cycle_index; public int active_season_id; public SeasonThemeDto theme; public long term_start_ms; public long term_end_ms; public int max_points; }
+    [Serializable] public class RolloverPoolDto { public long week_start_ms; public int pool_cap; public int used; }
+    [Serializable] public class SeasonHonorViewDto { public int season_id; public string name; public string honor_title; public string badge_key; public bool unlocked; public bool is_active; public int retro_progress; public int max_points; }
+
+    [Serializable]
+    public class RotationStatusResponse
+    {
+        public bool ok;
+        public WeeklyWuxingAffixDto weekly_affix;
+        public ActiveSeasonInfoDto season;
+        public int season_points;
+        public int retro_target_season_id;
+        public RolloverPoolDto rollover_pool;
+        public int rollover_remaining;
+        public int combat_bonus;
+        public SeasonHonorViewDto[] honors;
+    }
+
+    [Serializable] public class CommanderSkillDefDto { public string skill_id; public string name; public int cooldown_sec; public string description; public int combat_bonus; }
+    [Serializable] public class ArraySealDefDto { public string seal_id; public string name; public string resonance_skill_id; public string effect_desc; public string resonance_desc; public int combat_bonus; }
+    [Serializable] public class BuildLoadoutPresetDto { public int slot; public string name; public string skill_1_id; public string skill_2_id; public string seal_id; public string blueprint_id; }
+
+    [Serializable]
+    public class LoadoutListResponse
+    {
+        public bool ok;
+        public int active_slot;
+        public int max_free_slots;
+        public int combat_bonus;
+        public CommanderSkillDefDto[] free_skills;
+        public ArraySealDefDto[] free_seals;
+        public BuildLoadoutPresetDto[] saved_presets;
+    }
+
+    [Serializable] public class MatchEnqueueRequest { public string player_id; public string room_code; public int target_team_size; }
+    [Serializable] public class MatchTicketDto { public string player_id; public string unit_id; public string state; public int target_team_size; public string room_id; public string room_code; public string battle_ws_url; public string join_ticket; }
+    [Serializable] public class MatchStatusResponse { public bool ok; public MatchTicketDto ticket; }
+
+    [Serializable]
+    public class SeriesBundleQuoteResponse
+    {
+        public bool ok;
+        public string series_id;
+        public string name;
+        public int discount_bps;
+        public string[] missing_skus;
+        public int original_price_cents;
+        public int discount_price_cents;
+        public int combat_bonus;
+        public bool complete;
+    }
+
+    [Serializable]
+    public class BuySeriesBundleRequest
+    {
+        public string player_id;
+        public string series_id;
+        public int expected_price_cents;
+    }
+
+    [Serializable]
+    public class BuySeriesBundleResponse
+    {
+        public bool ok;
+        public string series_id;
+        public string[] granted_skus;
+        public int paid_cents;
+        public int combat_bonus;
+        public string[] owned_skus;
     }
 }

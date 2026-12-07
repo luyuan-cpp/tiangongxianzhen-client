@@ -24,16 +24,21 @@ namespace Tiangong.Gameplay
         [Header("Bound HUD References")]
         public Text statusBannerText;
         public Text resourceBarText;
+        public Text rotationBannerText;
         public Text resonanceBannerText;
         public Text fairStoreText;
         public Button createPartyButton;
         public Button startBattleButton;
         public Button soloQuickPlayButton;
+        public Button quickMatchButton;
         public Button fairStoreButton;
+        public Button seriesBundleButton;
         public Button passVolumeSwitchButton;
         public Button voluntaryAdOrDlcButton;
         public Button deployBlueprintButton;
         public Button startWaveButton;
+        public Button castSkill1Button;
+        public Button castSkill2Button;
 
         private IPlatformService _platform;
         private AuthLoginResponse _auth;
@@ -111,6 +116,9 @@ namespace Tiangong.Gameplay
 
         private void Update()
         {
+            if (UnityEngine.Input.GetKeyDown(KeyCode.Q)) CastSkill1();
+            if (UnityEngine.Input.GetKeyDown(KeyCode.E)) CastSkill2();
+
             if (!_offlineSandbox) return;
             _offlineSimAccum += Time.deltaTime;
             while (_offlineSimAccum >= 0.05f)
@@ -125,11 +133,15 @@ namespace Tiangong.Gameplay
             if (createPartyButton != null) createPartyButton.onClick.AddListener(CreateCoopParty);
             if (startBattleButton != null) startBattleButton.onClick.AddListener(StartCoopBattle);
             if (soloQuickPlayButton != null) soloQuickPlayButton.onClick.AddListener(StartOfflineQuickPlay);
+            if (quickMatchButton != null) quickMatchButton.onClick.AddListener(QuickMatchBackfill);
             if (fairStoreButton != null) fairStoreButton.onClick.AddListener(BuyOrPreviewFullMapSkinSet);
+            if (seriesBundleButton != null) seriesBundleButton.onClick.AddListener(BuySeriesCompleteBundle);
             if (passVolumeSwitchButton != null) passVolumeSwitchButton.onClick.AddListener(SwitchPermanentPassVolume);
             if (voluntaryAdOrDlcButton != null) voluntaryAdOrDlcButton.onClick.AddListener(HandleTieredMonetizationAction);
             if (deployBlueprintButton != null) deployBlueprintButton.onClick.AddListener(HandleDeployBlueprint);
             if (startWaveButton != null) startWaveButton.onClick.AddListener(HandleStartWave);
+            if (castSkill1Button != null) castSkill1Button.onClick.AddListener(CastSkill1);
+            if (castSkill2Button != null) castSkill2Button.onClick.AddListener(CastSkill2);
         }
 
         private void BeginPlatformLogin()
@@ -163,6 +175,7 @@ namespace Tiangong.Gameplay
                     _platform.HasPermanentAdFreeCard = resp.owns_ad_free_card;
                     SetStatus($"欢迎 {resp.nickname} · 灵玉 {resp.spirit_jade} · 永久通行证[{_activePassVolume}] XP {resp.pass_xp} · 0数值公平");
                     LoadFairStoreCatalog();
+                    LoadRotationStatus();
                 });
             });
         }
@@ -302,6 +315,121 @@ namespace Tiangong.Gameplay
                 buildings = _offlineBuildings.ToArray(),
                 enemies = _offlineEnemies.ToArray(),
                 projectiles = _offlineProjs.ToArray()
+            });
+        }
+
+        public void LoadRotationStatus()
+        {
+            if (_auth == null || networkClient == null) return;
+            networkClient.GetJson<RotationStatusResponse>($"/api/v1/rotation/status?player_id={_auth.player_id}", (ok, resp, _) =>
+            {
+                if (!ok || resp == null || !resp.ok || rotationBannerText == null) return;
+                string wk = resp.weekly_affix != null ? resp.weekly_affix.name : "五行轮换";
+                string sn = resp.season != null && resp.season.theme != null ? $"{resp.season.theme.name}(第{resp.season.season_term}届)" : "十季循环";
+                rotationBannerText.text = $"本周轮换: {wk} | {sn} 轻进度 {resp.season_points}/12(溢出免费追忆往季) | 4周滚存蓄水池剩余 {resp.rollover_remaining}";
+            });
+        }
+
+        public void QuickMatchBackfill()
+        {
+            if (_auth == null || networkClient == null)
+            {
+                StartOfflineQuickPlay();
+                return;
+            }
+            string rc = _party != null ? _party.room_code : "";
+            int targetSize = string.IsNullOrEmpty(rc) ? 1 : 4;
+            networkClient.PostJson<MatchEnqueueRequest, MatchStatusResponse>("/api/v1/match/enqueue", new MatchEnqueueRequest
+            {
+                player_id = _auth.player_id,
+                room_code = rc,
+                target_team_size = targetSize
+            }, (ok, resp, err) =>
+            {
+                if (!ok || resp == null || !resp.ok || resp.ticket == null)
+                {
+                    SetStatus($"弹性匹配请求失败: {err}");
+                    return;
+                }
+                if (resp.ticket.state == "matched")
+                {
+                    SetStatus($"匹配成功！房号 {resp.ticket.room_code}（人数档 {resp.ticket.target_team_size}）正在进入仙阵...");
+                    networkClient.ConnectBattle(resp.ticket.battle_ws_url, resp.ticket.join_ticket);
+                }
+                else
+                {
+                    SetStatus($"已进入 {resp.ticket.target_team_size} 人弹性补位队列（整队不拆散，随时可取消）");
+                }
+            });
+        }
+
+        public void BuySeriesCompleteBundle()
+        {
+            if (_auth == null || networkClient == null)
+            {
+                SetStatus("Steam 式按缺口 8.5 折补齐包：自动扣除已拥有件，绝不多扣一分钱（0 数值）");
+                return;
+            }
+            networkClient.GetJson<SeriesBundleQuoteResponse>($"/api/v1/store/series_bundle?player_id={_auth.player_id}&series_id=spring_wealth_series", (ok, quote, _) =>
+            {
+                if (!ok || quote == null || !quote.ok || quote.combat_bonus != 0) return;
+                if (quote.complete)
+                {
+                    SetStatus($"{quote.name} 已全部集齐！");
+                    return;
+                }
+                networkClient.PostJson<BuySeriesBundleRequest, BuySeriesBundleResponse>("/api/v1/store/buy_series_bundle", new BuySeriesBundleRequest
+                {
+                    player_id = _auth.player_id,
+                    series_id = quote.series_id,
+                    expected_price_cents = quote.discount_price_cents
+                }, (bok, bresp, _) =>
+                {
+                    if (bok && bresp != null && bresp.ok && bresp.combat_bonus == 0)
+                        SetStatus($"8.5折补齐成功！补领 {bresp.granted_skus?.Length ?? 0} 件纯外观（0数值）");
+                });
+            });
+        }
+
+        public void CastSkill1()
+        {
+            Vector2Int tile = inputController != null ? inputController.CursorTile : new Vector2Int(16, 12);
+            if (_offlineSandbox)
+            {
+                for (int i = _offlineEnemies.Count - 1; i >= 0; i--)
+                {
+                    _offlineEnemies[i].hp -= 60;
+                    if (_offlineEnemies[i].hp <= 0) _offlineEnemies.RemoveAt(i);
+                }
+                SetStatus("释放免费掌阵技【紫霄雷阵】+【破阵锐印】触发技印共鸣（冷却返还 30%）！");
+                EmitOfflineSnapshot();
+                return;
+            }
+            networkClient?.SendBattleMessage(new BattleClientMessage
+            {
+                type = "cast_skill",
+                skill_id = "skill_pozhen_leizhen",
+                x = tile.x,
+                y = tile.y
+            });
+        }
+
+        public void CastSkill2()
+        {
+            Vector2Int tile = inputController != null ? inputController.CursorTile : new Vector2Int(16, 12);
+            if (_offlineSandbox)
+            {
+                _offlineCoreHp = Mathf.Min(1200, _offlineCoreHp + 180);
+                SetStatus("释放免费掌阵技【太清灵盾】为全阵护体（0 付费数值）！");
+                EmitOfflineSnapshot();
+                return;
+            }
+            networkClient?.SendBattleMessage(new BattleClientMessage
+            {
+                type = "cast_skill",
+                skill_id = "skill_taiping_lingdun",
+                x = tile.x,
+                y = tile.y
             });
         }
 
