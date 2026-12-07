@@ -340,7 +340,7 @@ namespace Tiangong.Gameplay
                 return;
             }
             string rc = _party != null ? _party.room_code : "";
-            int targetSize = string.IsNullOrEmpty(rc) ? 1 : 4;
+            int targetSize = string.IsNullOrEmpty(rc) ? 1 : 5;
             networkClient.PostJson<MatchEnqueueRequest, MatchStatusResponse>("/api/v1/match/enqueue", new MatchEnqueueRequest
             {
                 player_id = _auth.player_id,
@@ -533,7 +533,7 @@ namespace Tiangong.Gameplay
                 }
                 if (fairStoreText != null)
                 {
-                    fairStoreText.text = $"良心商城已核验 {resp.items.Length} 项（全图仙阵套装/多卷永久通行证/四人包/房主共享DLC · 0数值/0抽卡）";
+                    fairStoreText.text = $"良心商城已核验 {resp.items.Length} 项（全图仙阵套装/多卷永久通行证/四人&五行五黑包/房主共享DLC · 0数值/0抽卡）";
                 }
             });
         }
@@ -602,7 +602,7 @@ namespace Tiangong.Gameplay
         {
             if (_auth == null || networkClient == null)
             {
-                SetStatus("PC/主机: 买断+房主共享DLC+四人包 | 小游戏: 纯自愿激励试用+12元永久免广告卡");
+                SetStatus("PC/主机: 买断+房主共享DLC+四人/五行五黑包 | 小游戏: 纯自愿激励试用+12元永久免广告卡");
                 return;
             }
             if (_platform.SupportsVoluntaryRewardedAd)
@@ -637,7 +637,7 @@ namespace Tiangong.Gameplay
                     }, (reqOk, resp, _) =>
                     {
                         if (reqOk && resp != null && resp.ok)
-                            SetStatus($"房主共享秘境 DLC 已解锁：{resp.message}（开黑全队 4 人均可同游玉京春节秘境）");
+                            SetStatus($"房主共享秘境 DLC 已解锁：{resp.message}（开黑全队最多 5 人均可同游玉京春节秘境）");
                     });
                 });
             }
