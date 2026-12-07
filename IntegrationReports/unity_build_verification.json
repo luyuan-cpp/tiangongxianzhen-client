@@ -1,0 +1,11 @@
+{
+  "unityVersion": "7000.0.0a22",
+  "artRegistryCount": 1043,
+  "repairedCombatSpritesBound": 19,
+  "repairedCombatSpritesExpected": 19,
+  "mainScenePath": "Assets/Scenes/TiangongMain.unity",
+  "hasEventSystem": true,
+  "hasSafeAreaFitter": true,
+  "hasGamepadFocusNavigator": true,
+  "status": "PASS"
+}

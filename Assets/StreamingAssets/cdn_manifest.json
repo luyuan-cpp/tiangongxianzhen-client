@@ -1,0 +1,129 @@
+{
+  "schema": "tiangong-cdn-manifest-v1",
+  "max_boot_bytes": 4194304,
+  "boot_bundle_bytes": 2123262,
+  "boot_bundle_mib": 2.025,
+  "minigame_boot_cap_passed": true,
+  "bundles": [
+    {
+      "bundle_id": "core-boot",
+      "tier": "initial_boot",
+      "file_count": 52,
+      "raw_bytes": 2161116,
+      "compressed_bytes": 2123262,
+      "compressed_mib": 2.025,
+      "sha256": "8c66c1ff6c6d7b05d53160ba3b145961f3685424411c5bd1a199f55947101bed",
+      "relative_url": "cdn-dist/core-boot.zip",
+      "sample_files": [
+        "atlas/ATLAS-REGIONS.json",
+        "brand/icon.png",
+        "brand/logo.png",
+        "design-kit/button_primary-down.png",
+        "design-kit/button_primary-over.png",
+        "design-kit/button_primary.png",
+        "design-kit/button_secondary.png",
+        "design-kit/close_button.png"
+      ]
+    },
+    {
+      "bundle_id": "remote-combat-blocks",
+      "tier": "remote_cdn",
+      "file_count": 208,
+      "raw_bytes": 1504374,
+      "compressed_bytes": 1521862,
+      "compressed_mib": 1.451,
+      "sha256": "84437fdfc3806fe749555e72b27e46e43612764a0e8b225d9c18f7b3989e8118",
+      "relative_url": "cdn-dist/remote-combat-blocks.zip",
+      "sample_files": [
+        "runtime/blocks/defense/build-tower-base.png",
+        "runtime/blocks/defense/build-tower-glow.png",
+        "runtime/blocks/defense/build-tower.png",
+        "runtime/blocks/defense/force-projector-team.png",
+        "runtime/blocks/defense/large-shield-projector-team.png",
+        "runtime/blocks/defense/large-shield-projector.png",
+        "runtime/blocks/defense/mend-projector-top.png",
+        "runtime/blocks/defense/mend-projector.png"
+      ]
+    },
+    {
+      "bundle_id": "remote-logistics-env",
+      "tier": "remote_cdn",
+      "file_count": 467,
+      "raw_bytes": 3466671,
+      "compressed_bytes": 3547109,
+      "compressed_mib": 3.383,
+      "sha256": "ef21d0c4e2a0cbbc770d45ad1ee6e624d60a6ac1e1a46bd9034a25ec99d326c9",
+      "relative_url": "cdn-dist/remote-logistics-env.zip",
+      "sample_files": [
+        "runtime/blocks/distribution/bridge-arrow.png",
+        "runtime/blocks/distribution/bridge-conveyor-arrow.png",
+        "runtime/blocks/distribution/bridge-conveyor-bridge.png",
+        "runtime/blocks/distribution/bridge-conveyor-end.png",
+        "runtime/blocks/distribution/bridge-conveyor.png",
+        "runtime/blocks/distribution/center.png",
+        "runtime/blocks/distribution/conveyors/armored-conveyor-0-0.png",
+        "runtime/blocks/distribution/conveyors/armored-conveyor-0-1.png"
+      ]
+    },
+    {
+      "bundle_id": "remote-misc",
+      "tier": "remote_cdn",
+      "file_count": 64,
+      "raw_bytes": 207511,
+      "compressed_bytes": 216539,
+      "compressed_mib": 0.207,
+      "sha256": "6aa602b002142bcd79de88658d7223215c2353d1754d2dc32a4aba7805549136",
+      "relative_url": "cdn-dist/remote-misc.zip",
+      "sample_files": [
+        "atlas/sheets/fluid-gas-atlas.png",
+        "atlas/sheets/fluid-liquid-atlas.png",
+        "runtime/items/item-beryllium.png",
+        "runtime/items/item-blast-compound.png",
+        "runtime/items/item-carbide.png",
+        "runtime/items/item-coal.png",
+        "runtime/items/item-copper.png",
+        "runtime/items/item-dormant-cyst.png"
+      ]
+    },
+    {
+      "bundle_id": "remote-ui-extended",
+      "tier": "remote_cdn",
+      "file_count": 181,
+      "raw_bytes": 5814356,
+      "compressed_bytes": 5836329,
+      "compressed_mib": 5.566,
+      "sha256": "3514234c1426c97a32f6efcbb9c4f9c041a049cc2d3d8881ddf29b0221efd901",
+      "relative_url": "cdn-dist/remote-ui-extended.zip",
+      "sample_files": [
+        "design-kit/button_primary-disabled.png",
+        "design-kit/button_secondary-disabled.png",
+        "design-kit/button_secondary-down.png",
+        "design-kit/button_secondary-over.png",
+        "design-kit/DESIGN_KIT_SPEC.md",
+        "design-kit/factory-scene.png",
+        "design-kit/icon-blueprint.png",
+        "design-kit/icon-close.png"
+      ]
+    },
+    {
+      "bundle_id": "remote-units",
+      "tier": "remote_cdn",
+      "file_count": 74,
+      "raw_bytes": 143389,
+      "compressed_bytes": 153752,
+      "compressed_mib": 0.147,
+      "sha256": "ae5a26ca8492640f668535b6ddafd0a70097174cd0ddd235b06aebbde3dddc01",
+      "relative_url": "cdn-dist/remote-units.zip",
+      "sample_files": [
+        "runtime/units/alpha-cell.png",
+        "runtime/units/alpha.png",
+        "runtime/units/atrax-base.png",
+        "runtime/units/atrax-cell.png",
+        "runtime/units/atrax-foot.png",
+        "runtime/units/atrax-joint.png",
+        "runtime/units/atrax-leg-base.png",
+        "runtime/units/atrax-leg.png"
+      ]
+    }
+  ]
+}
