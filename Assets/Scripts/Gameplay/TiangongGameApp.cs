@@ -9,8 +9,9 @@ using UnityEngine.UI;
 namespace Tiangong.Gameplay
 {
     /// <summary>
-    /// Main client coordinator connecting IPlatformService, Platform Server (lobby/fair-store/pass/cloudsave),
-    /// Standalone Go Battle Server (WSS/WS 20Hz co-op simulation), and 2D Sprite rendering (including all 19 repaired combat textures).
+    /// Main client coordinator connecting IPlatformService, Platform Server (lobby/fair-store/multi-volume pass/cloudsave),
+    /// Standalone Go Battle Server (WSS/WS 20Hz co-op simulation), and an offline quick-play sandbox so Play mode
+    /// works immediately with all 19 repaired combat textures and full-map Spring Festival visual sets.
     /// </summary>
     public sealed class TiangongGameApp : MonoBehaviour
     {
@@ -27,13 +28,32 @@ namespace Tiangong.Gameplay
         public Text fairStoreText;
         public Button createPartyButton;
         public Button startBattleButton;
+        public Button soloQuickPlayButton;
         public Button fairStoreButton;
+        public Button passVolumeSwitchButton;
         public Button voluntaryAdOrDlcButton;
+        public Button deployBlueprintButton;
+        public Button startWaveButton;
 
         private IPlatformService _platform;
         private AuthLoginResponse _auth;
         private PartyStateResponse _party;
         private BattleSnapshotDto _lastSnapshot;
+        private string _activePassVolume = "vol1_spring_fortune";
+        private string _activeMapSkinId = "";
+
+        // Offline local quick-play sandbox state (active when playing solo without Go server)
+        private bool _offlineSandbox;
+        private float _offlineSimAccum;
+        private int _offlineTick;
+        private int _offlineWave;
+        private int _offlineCopper = 260;
+        private int _offlineLead = 160;
+        private int _offlineCoreHp = 1200;
+        private int _offlineNextId = 1;
+        private readonly List<BuildingDto> _offlineBuildings = new List<BuildingDto>();
+        private readonly List<EnemyDto> _offlineEnemies = new List<EnemyDto>();
+        private readonly List<ProjectileDto> _offlineProjs = new List<ProjectileDto>();
 
         private Transform _worldRoot;
         private readonly Dictionary<int, GameObject> _buildingViews = new Dictionary<int, GameObject>();
@@ -43,6 +63,17 @@ namespace Tiangong.Gameplay
         private static readonly string[] BuildPalette =
         {
             "duo", "mechanical-drill", "conveyor", "copper-wall", "regen-projector", "force-projector"
+        };
+
+        private static readonly Dictionary<string, string> BlockSpriteMap = new Dictionary<string, string>
+        {
+            { "core-shard", "blocks/storage/core-shard" },
+            { "mechanical-drill", "blocks/drills/mechanical-drill" },
+            { "conveyor", "blocks/distribution/conveyor-0-0" },
+            { "copper-wall", "blocks/walls/copper-wall" },
+            { "duo", "blocks/turrets/duo" },
+            { "regen-projector", "blocks/defense/regen-projector" },
+            { "force-projector", "blocks/defense/force-projector" }
         };
 
         private void Start()
@@ -58,7 +89,11 @@ namespace Tiangong.Gameplay
 
             if (networkClient != null)
             {
-                networkClient.OnBattleConnected += () => SetStatus("已连接独立多人实时战斗服（WSS/WS · 20Hz）");
+                networkClient.OnBattleConnected += () =>
+                {
+                    _offlineSandbox = false;
+                    SetStatus("已连接独立多人实时战斗服（WSS/WS · 20Hz）");
+                };
                 networkClient.OnBattleDisconnected += reason => SetStatus($"战斗服连接断开({reason})，可通过重连票据一键恢复");
                 networkClient.OnBattleSnapshot += RenderSnapshot;
             }
@@ -74,12 +109,27 @@ namespace Tiangong.Gameplay
             BeginPlatformLogin();
         }
 
+        private void Update()
+        {
+            if (!_offlineSandbox) return;
+            _offlineSimAccum += Time.deltaTime;
+            while (_offlineSimAccum >= 0.05f)
+            {
+                _offlineSimAccum -= 0.05f;
+                StepOfflineSandbox(0.05f);
+            }
+        }
+
         private void WireButtons()
         {
             if (createPartyButton != null) createPartyButton.onClick.AddListener(CreateCoopParty);
             if (startBattleButton != null) startBattleButton.onClick.AddListener(StartCoopBattle);
-            if (fairStoreButton != null) fairStoreButton.onClick.AddListener(LoadFairStoreCatalog);
+            if (soloQuickPlayButton != null) soloQuickPlayButton.onClick.AddListener(StartOfflineQuickPlay);
+            if (fairStoreButton != null) fairStoreButton.onClick.AddListener(BuyOrPreviewFullMapSkinSet);
+            if (passVolumeSwitchButton != null) passVolumeSwitchButton.onClick.AddListener(SwitchPermanentPassVolume);
             if (voluntaryAdOrDlcButton != null) voluntaryAdOrDlcButton.onClick.AddListener(HandleTieredMonetizationAction);
+            if (deployBlueprintButton != null) deployBlueprintButton.onClick.AddListener(HandleDeployBlueprint);
+            if (startWaveButton != null) startWaveButton.onClick.AddListener(HandleStartWave);
         }
 
         private void BeginPlatformLogin()
@@ -87,7 +137,11 @@ namespace Tiangong.Gameplay
             _platform.Login(authRes =>
             {
                 SetStatus($"[{_platform.TierWireName}/{_platform.ChannelWireName}] 登录平台服中...");
-                if (networkClient == null) return;
+                if (networkClient == null)
+                {
+                    StartOfflineQuickPlay();
+                    return;
+                }
                 networkClient.PostJson<AuthLoginRequest, AuthLoginResponse>("/api/v1/auth/login", new AuthLoginRequest
                 {
                     channel = authRes.channel,
@@ -99,14 +153,155 @@ namespace Tiangong.Gameplay
                 {
                     if (!ok || resp == null || !resp.ok)
                     {
-                        SetStatus($"离线预览模式（平台服未启动: {err}）· 已加载 {artRegistry?.Count ?? 0} 张高清道家Q版美术");
+                        SetStatus($"单人离线试玩已就绪（平台服未启动: {err}）· 已加载 {artRegistry?.Count ?? 0} 张高清美术");
+                        StartOfflineQuickPlay();
                         return;
                     }
                     _auth = resp;
+                    _activePassVolume = string.IsNullOrEmpty(resp.active_pass_volume_id) ? "vol1_spring_fortune" : resp.active_pass_volume_id;
+                    _activeMapSkinId = resp.equipped_map_skin_id ?? "";
                     _platform.HasPermanentAdFreeCard = resp.owns_ad_free_card;
-                    SetStatus($"欢迎 {resp.nickname} · 灵玉 {resp.spirit_jade} · 永不过期通行证XP {resp.pass_xp} · 0数值公平环境");
+                    SetStatus($"欢迎 {resp.nickname} · 灵玉 {resp.spirit_jade} · 永久通行证[{_activePassVolume}] XP {resp.pass_xp} · 0数值公平");
                     LoadFairStoreCatalog();
                 });
+            });
+        }
+
+        public void StartOfflineQuickPlay()
+        {
+            networkClient?.DisconnectBattle();
+            _offlineSandbox = true;
+            _offlineTick = 0;
+            _offlineWave = 0;
+            _offlineCopper = 260;
+            _offlineLead = 160;
+            _offlineCoreHp = 1200;
+            _offlineNextId = 1;
+            _offlineBuildings.Clear();
+            _offlineEnemies.Clear();
+            _offlineProjs.Clear();
+
+            AddOfflineBuilding("core-shard", 16, 12);
+            AddOfflineBuilding("mechanical-drill", 14, 12);
+            AddOfflineBuilding("conveyor", 15, 12);
+            AddOfflineBuilding("duo", 18, 12);
+            AddOfflineBuilding("regen-projector", 16, 11);
+            SetStatus("单人秒开离线演练已启动：左键/手柄A 建造，B 一键蓝图，G 开启波次（含 19 张修复实战图）");
+            EmitOfflineSnapshot();
+        }
+
+        private void AddOfflineBuilding(string blockType, int tx, int ty)
+        {
+            foreach (var ex in _offlineBuildings)
+                if (ex.tile_x == tx && ex.tile_y == ty) return;
+            _offlineBuildings.Add(new BuildingDto
+            {
+                id = _offlineNextId++,
+                block_type = blockType,
+                sprite_key = BlockSpriteMap.TryGetValue(blockType, out var sp) ? sp : "effects/error",
+                tile_x = tx,
+                tile_y = ty,
+                hp = blockType == "core-shard" ? 1200 : 240,
+                max_hp = blockType == "core-shard" ? 1200 : 240
+            });
+        }
+
+        private void StepOfflineSandbox(float dt)
+        {
+            _offlineTick++;
+            if (_offlineTick % 30 == 0)
+            {
+                _offlineCopper += 6;
+                _offlineLead += 4;
+                foreach (var b in _offlineBuildings)
+                    if (b.block_type == "regen-projector") b.pulse_alpha = 1f;
+            }
+            foreach (var b in _offlineBuildings)
+                if (b.pulse_alpha > 0f) b.pulse_alpha = Mathf.Max(0f, b.pulse_alpha - dt * 1.4f);
+
+            // Turrets fire bullet at nearest enemy
+            if (_offlineTick % 12 == 0 && _offlineEnemies.Count > 0)
+            {
+                var target = _offlineEnemies[0];
+                foreach (var b in _offlineBuildings)
+                {
+                    if (b.block_type != "duo") continue;
+                    float dx = target.x - b.tile_x;
+                    float dy = target.y - b.tile_y;
+                    _offlineProjs.Add(new ProjectileDto
+                    {
+                        id = _offlineNextId++,
+                        projectile_type = "bullet",
+                        front_sprite_key = "effects/bullet",
+                        back_sprite_key = "effects/bullet-back",
+                        x = b.tile_x,
+                        y = b.tile_y,
+                        angle_deg = Mathf.Atan2(dy, dx) * Mathf.Rad2Deg
+                    });
+                }
+            }
+
+            for (int i = _offlineEnemies.Count - 1; i >= 0; i--)
+            {
+                var e = _offlineEnemies[i];
+                Vector2 dir = new Vector2(16f - e.x, 12f - e.y).normalized;
+                e.x += dir.x * 1.4f * dt;
+                e.y += dir.y * 1.4f * dt;
+                e.weapon_heat = e.unit_type == "merui" ? Mathf.PingPong(Time.time * 1.5f, 1f) : 0f;
+                if (Vector2.Distance(new Vector2(e.x, e.y), new Vector2(16f, 12f)) < 1.2f)
+                {
+                    _offlineCoreHp = Mathf.Max(0, _offlineCoreHp - 15);
+                    _offlineEnemies.RemoveAt(i);
+                }
+            }
+
+            for (int i = _offlineProjs.Count - 1; i >= 0; i--)
+            {
+                var p = _offlineProjs[i];
+                float rad = p.angle_deg * Mathf.Deg2Rad;
+                p.x += Mathf.Cos(rad) * 12f * dt;
+                p.y += Mathf.Sin(rad) * 12f * dt;
+                bool hit = false;
+                for (int j = _offlineEnemies.Count - 1; j >= 0; j--)
+                {
+                    if (Vector2.Distance(new Vector2(p.x, p.y), new Vector2(_offlineEnemies[j].x, _offlineEnemies[j].y)) < 0.8f)
+                    {
+                        _offlineEnemies[j].hp -= 25;
+                        if (_offlineEnemies[j].hp <= 0) _offlineEnemies.RemoveAt(j);
+                        hit = true;
+                        break;
+                    }
+                }
+                if (hit || p.x < 0 || p.x > 32 || p.y < 0 || p.y > 24) _offlineProjs.RemoveAt(i);
+            }
+
+            if (_offlineTick % 2 == 0) EmitOfflineSnapshot();
+        }
+
+        private void EmitOfflineSnapshot()
+        {
+            RenderSnapshot(new BattleSnapshotDto
+            {
+                type = "snapshot",
+                room_id = "offline_sandbox",
+                map_id = "default_spirit_valley",
+                tick = _offlineTick,
+                phase = _offlineEnemies.Count > 0 ? "wave" : "prep",
+                wave = _offlineWave,
+                max_waves = 5,
+                core_hp = _offlineCoreHp,
+                core_max_hp = 1200,
+                shared_map_skin_id = _activeMapSkinId,
+                combat_bonus = 0,
+                resources = new[]
+                {
+                    new ResourceEntryDto { item_id = "copper", amount = _offlineCopper },
+                    new ResourceEntryDto { item_id = "lead", amount = _offlineLead },
+                    new ResourceEntryDto { item_id = "silicon", amount = 40 }
+                },
+                buildings = _offlineBuildings.ToArray(),
+                enemies = _offlineEnemies.ToArray(),
+                projectiles = _offlineProjs.ToArray()
             });
         }
 
@@ -117,6 +312,7 @@ namespace Tiangong.Gameplay
             {
                 player_id = _auth.player_id,
                 mode = "standard",
+                map_id = "jade_spring_realm",
                 max_waves = 5,
                 affixes = new[] { "rich_veins" }
             }, (ok, resp, err) =>
@@ -138,7 +334,8 @@ namespace Tiangong.Gameplay
             networkClient.PostJson<PartyActionRequest, PartyStateResponse>("/api/v1/party/start", new PartyActionRequest
             {
                 player_id = _auth.player_id,
-                room_code = _party.room_code
+                room_code = _party.room_code,
+                map_id = _party.map_id
             }, (ok, resp, err) =>
             {
                 if (!ok || resp == null || !resp.ok)
@@ -158,40 +355,101 @@ namespace Tiangong.Gameplay
             networkClient.GetJson<StoreCatalogResponse>($"/api/v1/store/catalog?platform_tier={_platform.TierWireName}", (ok, resp, err) =>
             {
                 if (!ok || resp == null || !resp.ok || resp.items == null) return;
-                // Client-side zero Pay-to-Win hard guard
-                int verifiedCount = 0;
-                foreach (var item in resp.items)
+                if (!ValidateCatalogFairPlay(resp.items))
                 {
-                    if (item.combat_bonus != 0 || item.is_gacha || item.expires)
-                    {
-                        Debug.LogError($"[FairPlay] Blocked non-compliant SKU {item.sku_id}");
-                        return;
-                    }
-                    verifiedCount++;
+                    Debug.LogError("[FairPlay] Blocked non-compliant store catalog!");
+                    return;
                 }
                 if (fairStoreText != null)
                 {
-                    fairStoreText.text = $"良心商城已核验 {verifiedCount} 项（0数值/0抽卡/战令永不过期 · 当前端: {_platform.TierWireName}）";
+                    fairStoreText.text = $"良心商城已核验 {resp.items.Length} 项（全图仙阵套装/多卷永久通行证/四人包/房主共享DLC · 0数值/0抽卡）";
                 }
+            });
+        }
+
+        public static bool ValidateCatalogFairPlay(StoreItemDto[] items)
+        {
+            if (items == null) return false;
+            foreach (var item in items)
+            {
+                if (item.combat_bonus != 0 || item.is_gacha || item.expires)
+                    return false;
+            }
+            return true;
+        }
+
+        public void BuyOrPreviewFullMapSkinSet()
+        {
+            if (_auth == null || networkClient == null)
+            {
+                _activeMapSkinId = string.IsNullOrEmpty(_activeMapSkinId) ? "map_skin_spring_wealth_set" : "";
+                SetStatus(string.IsNullOrEmpty(_activeMapSkinId)
+                    ? "已切回经典道家Q版仙阵外观（0数值）"
+                    : "离线预览「招财进宝·全图仙阵视觉套装」已启用（0数值纯换皮）");
+                if (_offlineSandbox) EmitOfflineSnapshot();
+                return;
+            }
+            _platform.OpenPurchase("map_skin_spring_wealth_set", 2800, payRes =>
+            {
+                if (!payRes.ok) return;
+                networkClient.PostJson<StorePurchaseRequest, StorePurchaseResponse>("/api/v1/store/purchase", new StorePurchaseRequest
+                {
+                    player_id = _auth.player_id,
+                    sku_id = "map_skin_spring_wealth_set",
+                    receipt_id = payRes.receiptId
+                }, (ok, resp, _) =>
+                {
+                    if (!ok || resp == null || !resp.ok || resp.combat_bonus != 0) return;
+                    _activeMapSkinId = resp.equipped_map_skin_id;
+                    SetStatus($"{resp.message} · 全队联机共享满屏招财视觉！");
+                });
+            });
+        }
+
+        public void SwitchPermanentPassVolume()
+        {
+            string nextVol = _activePassVolume == "vol1_spring_fortune" ? "vol2_qingcheng_artisan" : "vol1_spring_fortune";
+            if (_auth == null || networkClient == null)
+            {
+                _activePassVolume = nextVol;
+                SetStatus($"永久游历通行证已切换至 [{nextVol}]（永不过期、旧卷进度永久保留）");
+                return;
+            }
+            networkClient.PostJson<PassActivateRequest, PassActivateResponse>("/api/v1/pass/activate", new PassActivateRequest
+            {
+                player_id = _auth.player_id,
+                volume_id = nextVol
+            }, (ok, resp, _) =>
+            {
+                if (!ok || resp == null || !resp.ok || resp.expires) return;
+                _activePassVolume = resp.active_pass_volume_id;
+                SetStatus($"已切换永久游历通行证至 [{_activePassVolume}]（当前XP {resp.current_xp} · 绝不清零）");
             });
         }
 
         public void HandleTieredMonetizationAction()
         {
-            if (_auth == null || networkClient == null) return;
+            if (_auth == null || networkClient == null)
+            {
+                SetStatus("PC/主机: 买断+房主共享DLC+四人包 | 小游戏: 纯自愿激励试用+12元永久免广告卡");
+                return;
+            }
             if (_platform.SupportsVoluntaryRewardedAd)
             {
-                _platform.ShowVoluntaryRewardedAd("post_wave_bonus", (ok, _) =>
+                _platform.ShowVoluntaryRewardedAd("trial_map_skin_1match", (ok, _) =>
                 {
                     if (!ok) return;
                     networkClient.PostJson<RewardedAdRequest, RewardedAdResponse>("/api/v1/ads/rewarded", new RewardedAdRequest
                     {
                         player_id = _auth.player_id,
-                        placement_id = "post_wave_bonus"
+                        placement_id = "trial_map_skin_1match"
                     }, (reqOk, resp, _) =>
                     {
-                        if (reqOk && resp != null && resp.ok)
-                            SetStatus($"{resp.message} (+{resp.bonus_spirit_jade} 灵玉, 免广告卡跳过={resp.ad_skipped_via_card})");
+                        if (reqOk && resp != null && resp.ok && resp.combat_bonus == 0)
+                        {
+                            _activeMapSkinId = resp.granted_trial_map_skin;
+                            SetStatus($"{resp.message}（获得全图招财皮肤单局试用 · 免广告卡跳过={resp.ad_skipped_via_card}）");
+                        }
                     });
                 });
             }
@@ -199,7 +457,17 @@ namespace Tiangong.Gameplay
             {
                 _platform.OpenPurchase("dlc_spring_jade_realm", 1800, res =>
                 {
-                    if (res.ok) SetStatus($"PC/主机内容扩展包验证通过: {res.message}");
+                    if (!res.ok) return;
+                    networkClient.PostJson<StorePurchaseRequest, StorePurchaseResponse>("/api/v1/store/purchase", new StorePurchaseRequest
+                    {
+                        player_id = _auth.player_id,
+                        sku_id = "dlc_spring_jade_realm",
+                        receipt_id = res.receiptId
+                    }, (reqOk, resp, _) =>
+                    {
+                        if (reqOk && resp != null && resp.ok)
+                            SetStatus($"房主共享秘境 DLC 已解锁：{resp.message}（开黑全队 4 人均可同游玉京春节秘境）");
+                    });
                 });
             }
         }
@@ -207,6 +475,16 @@ namespace Tiangong.Gameplay
         private void HandlePlaceTile(Vector2Int tile, int slot)
         {
             string block = BuildPalette[Mathf.Clamp(slot, 0, BuildPalette.Length - 1)];
+            if (_offlineSandbox)
+            {
+                if (_offlineCopper >= 20)
+                {
+                    _offlineCopper -= 20;
+                    AddOfflineBuilding(block, tile.x, tile.y);
+                    EmitOfflineSnapshot();
+                }
+                return;
+            }
             networkClient?.SendBattleMessage(new BattleClientMessage
             {
                 type = "place_block",
@@ -218,6 +496,12 @@ namespace Tiangong.Gameplay
 
         private void HandleRemoveTile(Vector2Int tile)
         {
+            if (_offlineSandbox)
+            {
+                _offlineBuildings.RemoveAll(b => b.tile_x == tile.x && b.tile_y == tile.y && b.block_type != "core-shard");
+                EmitOfflineSnapshot();
+                return;
+            }
             networkClient?.SendBattleMessage(new BattleClientMessage
             {
                 type = "remove_block",
@@ -228,18 +512,35 @@ namespace Tiangong.Gameplay
 
         private void HandleDeployBlueprint()
         {
-            if (inputController == null) return;
+            Vector2Int origin = inputController != null ? inputController.CursorTile : new Vector2Int(13, 12);
+            if (_offlineSandbox)
+            {
+                AddOfflineBuilding("duo", origin.x, origin.y);
+                AddOfflineBuilding("duo", origin.x + 1, origin.y);
+                AddOfflineBuilding("copper-wall", origin.x, origin.y + 1);
+                AddOfflineBuilding("copper-wall", origin.x + 1, origin.y + 1);
+                EmitOfflineSnapshot();
+                return;
+            }
             networkClient?.SendBattleMessage(new BattleClientMessage
             {
                 type = "deploy_blueprint",
                 blueprint_id = "twin_duo_bunker",
-                tile_x = inputController.CursorTile.x,
-                tile_y = inputController.CursorTile.y
+                tile_x = origin.x,
+                tile_y = origin.y
             });
         }
 
         private void HandleStartWave()
         {
+            if (_offlineSandbox)
+            {
+                _offlineWave++;
+                _offlineEnemies.Add(new EnemyDto { id = _offlineNextId++, unit_type = "dagger", sprite_key = "units/dagger", x = 3f, y = 12f, hp = 90, max_hp = 90 });
+                _offlineEnemies.Add(new EnemyDto { id = _offlineNextId++, unit_type = "merui", sprite_key = "units/merui", x = 28f, y = 12f, hp = 140, max_hp = 140 });
+                EmitOfflineSnapshot();
+                return;
+            }
             networkClient?.SendBattleMessage(new BattleClientMessage { type = "start_wave" });
         }
 
@@ -268,6 +569,8 @@ namespace Tiangong.Gameplay
         {
             if (snap == null || snap.type != "snapshot") return;
             _lastSnapshot = snap;
+            if (!string.IsNullOrEmpty(snap.shared_map_skin_id))
+                _activeMapSkinId = snap.shared_map_skin_id;
 
             int copper = 0, lead = 0, silicon = 0;
             if (snap.resources != null)
@@ -281,17 +584,20 @@ namespace Tiangong.Gameplay
             }
             if (resourceBarText != null)
             {
-                resourceBarText.text = $"波次 {snap.wave}/{snap.max_waves} ({snap.phase}) · 仙核 {snap.core_hp}/{snap.core_max_hp} · 灵铜 {copper} · 仙铅 {lead} · 灵硅 {silicon}";
+                string skinTag = string.IsNullOrEmpty(_activeMapSkinId) ? "经典仙阵" : "招财全图换皮(0数值)";
+                resourceBarText.text = $"[{snap.map_id} · {skinTag}] 波次 {snap.wave}/{snap.max_waves} ({snap.phase}) · 仙核 {snap.core_hp}/{snap.core_max_hp} · 灵铜 {copper} · 仙铅 {lead} · 灵硅 {silicon}";
             }
 
-            SyncBuildings(snap.buildings);
+            bool springWealthSkin = _activeMapSkinId == "map_skin_spring_wealth_set";
+            SyncBuildings(snap.buildings, springWealthSkin);
             SyncEnemies(snap.enemies);
-            SyncProjectiles(snap.projectiles);
+            SyncProjectiles(snap.projectiles, springWealthSkin);
         }
 
-        private void SyncBuildings(BuildingDto[] list)
+        private void SyncBuildings(BuildingDto[] list, bool springWealthSkin)
         {
             var alive = new HashSet<int>();
+            Color visualTint = springWealthSkin ? new Color(1f, 0.92f, 0.72f) : Color.white;
             if (list != null)
             {
                 foreach (var b in list)
@@ -305,7 +611,6 @@ namespace Tiangong.Gameplay
                         sr.sprite = artRegistry != null ? artRegistry.GetSprite("runtime/" + b.sprite_key) : null;
                         sr.sortingOrder = 1;
 
-                        // Attach repaired regen-projector-glow overlay for regen-projector
                         if (b.block_type == "regen-projector" && artRegistry != null)
                         {
                             var glow = new GameObject("PulseGlow");
@@ -317,11 +622,17 @@ namespace Tiangong.Gameplay
                         _buildingViews[b.id] = go;
                     }
                     go.transform.position = new Vector3(b.tile_x - 16f, b.tile_y - 12f, 0f);
+                    var mainSr = go.GetComponent<SpriteRenderer>();
+                    if (mainSr != null) mainSr.color = visualTint;
+
                     var pulseTf = go.transform.Find("PulseGlow");
                     if (pulseTf != null)
                     {
                         var gsr = pulseTf.GetComponent<SpriteRenderer>();
-                        if (gsr != null) gsr.color = new Color(0.55f, 1f, 0.72f, Mathf.Clamp01(b.pulse_alpha));
+                        if (gsr != null)
+                            gsr.color = springWealthSkin
+                                ? new Color(1f, 0.78f, 0.35f, Mathf.Clamp01(b.pulse_alpha))
+                                : new Color(0.55f, 1f, 0.72f, Mathf.Clamp01(b.pulse_alpha));
                     }
                 }
             }
@@ -344,7 +655,6 @@ namespace Tiangong.Gameplay
                         sr.sprite = artRegistry != null ? artRegistry.GetSprite("runtime/" + e.sprite_key) : null;
                         sr.sortingOrder = 3;
 
-                        // Attach repaired merui-weapon-heat.png glow layer
                         if (e.unit_type == "merui" && artRegistry != null)
                         {
                             var heat = new GameObject("WeaponHeat");
@@ -367,7 +677,7 @@ namespace Tiangong.Gameplay
             CleanupStale(_enemyViews, alive);
         }
 
-        private void SyncProjectiles(ProjectileDto[] list)
+        private void SyncProjectiles(ProjectileDto[] list, bool springWealthSkin)
         {
             var alive = new HashSet<int>();
             if (list != null)
@@ -380,19 +690,22 @@ namespace Tiangong.Gameplay
                         go = new GameObject($"P_{p.projectile_type}_{p.id}");
                         go.transform.SetParent(_worldRoot, false);
 
-                        // Dual-layer front + back rendering for all 8 repaired projectile classes
                         var backGo = new GameObject("Back");
                         backGo.transform.SetParent(go.transform, false);
                         var bsr = backGo.AddComponent<SpriteRenderer>();
                         bsr.sprite = artRegistry != null ? artRegistry.GetSprite("runtime/" + p.back_sprite_key) : null;
-                        bsr.color = p.from_enemy ? new Color(1f, 0.42f, 0.35f) : new Color(0.45f, 0.72f, 1f);
+                        bsr.color = p.from_enemy
+                            ? new Color(1f, 0.42f, 0.35f)
+                            : (springWealthSkin ? new Color(1f, 0.72f, 0.2f) : new Color(0.45f, 0.72f, 1f));
                         bsr.sortingOrder = 5;
 
                         var frontGo = new GameObject("Front");
                         frontGo.transform.SetParent(go.transform, false);
                         var fsr = frontGo.AddComponent<SpriteRenderer>();
                         fsr.sprite = artRegistry != null ? artRegistry.GetSprite("runtime/" + p.front_sprite_key) : null;
-                        fsr.color = p.from_enemy ? new Color(1f, 0.85f, 0.65f) : new Color(0.95f, 0.98f, 1f);
+                        fsr.color = p.from_enemy
+                            ? new Color(1f, 0.85f, 0.65f)
+                            : (springWealthSkin ? new Color(1f, 0.96f, 0.78f) : new Color(0.95f, 0.98f, 1f));
                         fsr.sortingOrder = 6;
 
                         _projViews[p.id] = go;
@@ -421,13 +734,16 @@ namespace Tiangong.Gameplay
         private void UpdateResonanceBanner(PartyStateResponse resp)
         {
             if (resonanceBannerText == null || resp == null) return;
-            if (!string.IsNullOrEmpty(resp.shared_theme_id))
+            string dlcNote = (resp.shared_dlc_ids != null && resp.shared_dlc_ids.Length > 0)
+                ? $" · 房主共享秘境DLC: {string.Join(",", resp.shared_dlc_ids)}"
+                : "";
+            if (!string.IsNullOrEmpty(resp.shared_map_skin_id) || !string.IsNullOrEmpty(resp.shared_theme_id))
             {
-                resonanceBannerText.text = $"春节招财房视觉共鸣生效: {resp.shared_theme_id}（由 {resp.shared_theme_provider} 共享 · 0 数值纯氛围）";
+                resonanceBannerText.text = $"全队视觉共享生效: 主题[{resp.shared_theme_id}] 全图套装[{resp.shared_map_skin_id}]{dlcNote}（0 数值）";
             }
             else
             {
-                resonanceBannerText.text = "队伍视觉共鸣：任意队友装备春节招财房皮肤即可全队共享（0 数值加成）";
+                resonanceBannerText.text = $"队伍视觉共享：任意队友装备招财全图套装/房主题或DLC即可全队共享体验{dlcNote}（0 数值）";
             }
         }
 
