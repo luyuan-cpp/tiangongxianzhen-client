@@ -14,6 +14,7 @@ namespace Tiangong.Network
     /// <summary>
     /// Unified WSS/HTTPS client for PC, Mobile/HarmonyOS, Console, and WebGL/Minigames.
     /// Zero raw TCP sockets: uses UnityWebRequest (HTTPS) + ClientWebSocket / JS WebSocket bridge (WSS/WS).
+    /// All lifecycle callbacks are marshaled onto the Unity main thread and native sends are strictly serialized.
     /// </summary>
     public sealed class TiangongNetworkClient : MonoBehaviour
     {
@@ -32,9 +33,13 @@ namespace Tiangong.Network
         public event Action<BattleSnapshotDto> OnBattleSnapshot;
 
         private readonly ConcurrentQueue<string> _incomingQueue = new ConcurrentQueue<string>();
+        private readonly ConcurrentQueue<Action> _mainThreadActions = new ConcurrentQueue<Action>();
+#if !UNITY_WEBGL || UNITY_EDITOR
+        private readonly SemaphoreSlim _sendLock = new SemaphoreSlim(1, 1);
         private ClientWebSocket _nativeWs;
         private CancellationTokenSource _wsCts;
-        private bool _connected;
+#endif
+        private volatile bool _connected;
         private int _seq;
         private float _pingTimer;
 
@@ -42,6 +47,12 @@ namespace Tiangong.Network
 
         private void Update()
         {
+            while (_mainThreadActions.TryDequeue(out Action act))
+            {
+                try { act?.Invoke(); }
+                catch (Exception ex) { Debug.LogWarning($"[TiangongNet] Main-thread callback error: {ex.Message}"); }
+            }
+
             while (_incomingQueue.TryDequeue(out string raw))
             {
                 if (string.IsNullOrEmpty(raw)) continue;
@@ -82,6 +93,9 @@ namespace Tiangong.Network
         private void OnDestroy()
         {
             DisconnectBattle();
+#if !UNITY_WEBGL || UNITY_EDITOR
+            _sendLock.Dispose();
+#endif
         }
 
         public void GetJson<TResp>(string path, Action<bool, TResp, string> callback)
@@ -138,7 +152,9 @@ namespace Tiangong.Network
             TG_WsConnect(target, gameObject.name);
 #else
             _wsCts = new CancellationTokenSource();
-            _ = ConnectNativeAsync(target, _wsCts.Token);
+            var ws = new ClientWebSocket();
+            _nativeWs = ws;
+            _ = ConnectNativeAsync(ws, target, _wsCts.Token);
 #endif
         }
 
@@ -150,10 +166,11 @@ namespace Tiangong.Network
 #if UNITY_WEBGL && !UNITY_EDITOR
             TG_WsSend(json);
 #else
-            if (_nativeWs != null && _nativeWs.State == WebSocketState.Open)
+            var ws = _nativeWs;
+            var cts = _wsCts;
+            if (ws != null && cts != null && !cts.IsCancellationRequested && ws.State == WebSocketState.Open)
             {
-                var buf = new ArraySegment<byte>(Encoding.UTF8.GetBytes(json));
-                _ = _nativeWs.SendAsync(buf, WebSocketMessageType.Text, true, CancellationToken.None);
+                _ = SendNativeSerializedAsync(ws, json, cts.Token);
             }
 #endif
         }
@@ -164,9 +181,13 @@ namespace Tiangong.Network
 #if UNITY_WEBGL && !UNITY_EDITOR
             TG_WsClose();
 #else
-            try { _wsCts?.Cancel(); } catch { }
-            try { _nativeWs?.Dispose(); } catch { }
+            var cts = _wsCts;
+            var ws = _nativeWs;
+            _wsCts = null;
             _nativeWs = null;
+            try { cts?.Cancel(); } catch { }
+            try { ws?.Dispose(); } catch { }
+            try { cts?.Dispose(); } catch { }
 #endif
         }
 
@@ -174,7 +195,7 @@ namespace Tiangong.Network
         public void OnWebSocketOpen(string _)
         {
             _connected = true;
-            OnBattleConnected?.Invoke();
+            _mainThreadActions.Enqueue(() => OnBattleConnected?.Invoke());
         }
 
         public void OnWebSocketMessage(string payload) => _incomingQueue.Enqueue(payload);
@@ -182,38 +203,71 @@ namespace Tiangong.Network
         public void OnWebSocketClose(string reason)
         {
             _connected = false;
-            OnBattleDisconnected?.Invoke(reason);
+            _mainThreadActions.Enqueue(() => OnBattleDisconnected?.Invoke(reason));
         }
 
         public void OnWebSocketError(string err)
         {
             _connected = false;
-            OnBattleDisconnected?.Invoke(err);
+            _mainThreadActions.Enqueue(() => OnBattleDisconnected?.Invoke(err));
         }
 
 #if !UNITY_WEBGL || UNITY_EDITOR
-        private async Task ConnectNativeAsync(string url, CancellationToken ct)
+        private async Task SendNativeSerializedAsync(ClientWebSocket ws, string json, CancellationToken ct)
+        {
+            bool acquired = false;
+            try
+            {
+                await _sendLock.WaitAsync(ct);
+                acquired = true;
+                if (ws != _nativeWs || ws.State != WebSocketState.Open) return;
+                var buf = new ArraySegment<byte>(Encoding.UTF8.GetBytes(json));
+                await ws.SendAsync(buf, WebSocketMessageType.Text, true, ct);
+            }
+            catch (OperationCanceledException) { }
+            catch (ObjectDisposedException) { }
+            catch (Exception ex)
+            {
+                if (ws == _nativeWs)
+                {
+                    _connected = false;
+                    _mainThreadActions.Enqueue(() => OnBattleDisconnected?.Invoke(ex.Message));
+                }
+            }
+            finally
+            {
+                if (acquired)
+                {
+                    try { _sendLock.Release(); } catch (ObjectDisposedException) { }
+                }
+            }
+        }
+
+        private async Task ConnectNativeAsync(ClientWebSocket ws, string url, CancellationToken ct)
         {
             try
             {
-                _nativeWs = new ClientWebSocket();
-                await _nativeWs.ConnectAsync(new Uri(url), ct);
+                await ws.ConnectAsync(new Uri(url), ct);
+                if (ws != _nativeWs) return;
                 _connected = true;
-                OnBattleConnected?.Invoke();
+                _mainThreadActions.Enqueue(() => OnBattleConnected?.Invoke());
 
                 var buffer = new byte[65536];
                 var sb = new StringBuilder();
-                while (!ct.IsCancellationRequested && _nativeWs.State == WebSocketState.Open)
+                while (!ct.IsCancellationRequested && ws == _nativeWs && ws.State == WebSocketState.Open)
                 {
                     sb.Clear();
                     WebSocketReceiveResult res;
                     do
                     {
-                        res = await _nativeWs.ReceiveAsync(new ArraySegment<byte>(buffer), ct);
+                        res = await ws.ReceiveAsync(new ArraySegment<byte>(buffer), ct);
                         if (res.MessageType == WebSocketMessageType.Close)
                         {
-                            _connected = false;
-                            OnBattleDisconnected?.Invoke("server_closed");
+                            if (ws == _nativeWs)
+                            {
+                                _connected = false;
+                                _mainThreadActions.Enqueue(() => OnBattleDisconnected?.Invoke("server_closed"));
+                            }
                             return;
                         }
                         sb.Append(Encoding.UTF8.GetString(buffer, 0, res.Count));
@@ -222,10 +276,14 @@ namespace Tiangong.Network
                     _incomingQueue.Enqueue(sb.ToString());
                 }
             }
+            catch (OperationCanceledException) { }
             catch (Exception ex)
             {
-                _connected = false;
-                OnBattleDisconnected?.Invoke(ex.Message);
+                if (ws == _nativeWs)
+                {
+                    _connected = false;
+                    _mainThreadActions.Enqueue(() => OnBattleDisconnected?.Invoke(ex.Message));
+                }
             }
         }
 #endif

@@ -413,4 +413,21 @@ namespace Tiangong.Network
         public int combat_bonus;
         public string[] owned_skus;
     }
+
+    [Serializable]
+    public class FireworkClaimRequest
+    {
+        public string player_id;
+    }
+
+    [Serializable]
+    public class FireworkClaimResponse
+    {
+        public bool ok;
+        public int granted_jade;
+        public int weekly_used;
+        public int weekly_cap;
+        public bool cap_reached;
+        public int combat_bonus;
+    }
 }

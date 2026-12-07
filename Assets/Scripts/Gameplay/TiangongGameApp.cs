@@ -99,7 +99,7 @@ namespace Tiangong.Gameplay
                     _offlineSandbox = false;
                     SetStatus("已连接独立多人实时战斗服（WSS/WS · 20Hz）");
                 };
-                networkClient.OnBattleDisconnected += reason => SetStatus($"战斗服连接断开({reason})，可通过重连票据一键恢复");
+                networkClient.OnBattleDisconnected += reason => SetStatus($"战斗服连接断开({reason})，按 R 键通过重连票据一键恢复");
                 networkClient.OnBattleSnapshot += RenderSnapshot;
             }
             if (inputController != null)
@@ -118,6 +118,8 @@ namespace Tiangong.Gameplay
         {
             if (UnityEngine.Input.GetKeyDown(KeyCode.Q)) CastSkill1();
             if (UnityEngine.Input.GetKeyDown(KeyCode.E)) CastSkill2();
+            if (UnityEngine.Input.GetKeyDown(KeyCode.F)) CastPartyFirework();
+            if (UnityEngine.Input.GetKeyDown(KeyCode.R)) ReconnectCoopBattle();
 
             if (!_offlineSandbox) return;
             _offlineSimAccum += Time.deltaTime;
@@ -430,6 +432,47 @@ namespace Tiangong.Gameplay
                 skill_id = "skill_taiping_lingdun",
                 x = tile.x,
                 y = tile.y
+            });
+        }
+
+        public void CastPartyFirework()
+        {
+            if (_offlineSandbox)
+            {
+                SetStatus("燃放春节同乐烟花！联机全队同庆可领灵玉（300/周软顶防挂机，0数值）");
+                return;
+            }
+            networkClient?.SendBattleMessage(new BattleClientMessage { type = "cast_firework" });
+            if (_auth != null && networkClient != null)
+            {
+                networkClient.PostJson<FireworkClaimRequest, FireworkClaimResponse>("/api/v1/social/firework_claim", new FireworkClaimRequest
+                {
+                    player_id = _auth.player_id
+                }, (ok, resp, _) =>
+                {
+                    if (ok && resp != null && resp.ok && resp.combat_bonus == 0)
+                        SetStatus($"燃放同乐烟花！领取灵玉 +{resp.granted_jade}（本周 {resp.weekly_used}/{resp.weekly_cap} 软顶）");
+                });
+            }
+        }
+
+        public void ReconnectCoopBattle()
+        {
+            if (_auth == null || _party == null || networkClient == null) return;
+            networkClient.PostJson<PartyActionRequest, PartyStateResponse>("/api/v1/party/reconnect", new PartyActionRequest
+            {
+                player_id = _auth.player_id,
+                room_code = _party.room_code
+            }, (ok, resp, err) =>
+            {
+                if (!ok || resp == null || !resp.ok || string.IsNullOrEmpty(resp.join_ticket))
+                {
+                    SetStatus($"重连票据获取失败: {err}");
+                    return;
+                }
+                _party = resp;
+                SetStatus($"已获取重连票据，正在恢复房号 {resp.room_code} 联机战斗...");
+                networkClient.ConnectBattle(resp.battle_ws_url, resp.join_ticket);
             });
         }
 
