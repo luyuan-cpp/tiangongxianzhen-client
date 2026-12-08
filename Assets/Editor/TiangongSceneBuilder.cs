@@ -25,6 +25,8 @@ namespace Tiangong.Editor
             "runtime/effects/error",
             "runtime/blocks/defense/regen-projector-glow",
             "runtime/units/weapons/merui-weapon-heat",
+            "runtime/units/weapons/collaris-weapon-blade",
+            "runtime/units/weapons/collaris-weapon-blade-heat",
             "runtime/effects/bullet",
             "runtime/effects/bullet-back",
             "runtime/effects/circle-bullet",

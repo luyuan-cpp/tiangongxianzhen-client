@@ -12,7 +12,7 @@
       "raw_bytes": 2161116,
       "compressed_bytes": 2123262,
       "compressed_mib": 2.025,
-      "sha256": "8c66c1ff6c6d7b05d53160ba3b145961f3685424411c5bd1a199f55947101bed",
+      "sha256": "49df0f21b41b3945dcf60dec9ef1798e28f7a45aff8d62747a06d6a4931e528c",
       "relative_url": "cdn-dist/core-boot.zip",
       "sample_files": [
         "atlas/ATLAS-REGIONS.json",
@@ -32,7 +32,7 @@
       "raw_bytes": 1504374,
       "compressed_bytes": 1521862,
       "compressed_mib": 1.451,
-      "sha256": "84437fdfc3806fe749555e72b27e46e43612764a0e8b225d9c18f7b3989e8118",
+      "sha256": "1f788f13e61707b3cb59e53ea9658e352aee625f129e3f9b0a8c8c8dac93289f",
       "relative_url": "cdn-dist/remote-combat-blocks.zip",
       "sample_files": [
         "runtime/blocks/defense/build-tower-base.png",
@@ -52,7 +52,7 @@
       "raw_bytes": 3466671,
       "compressed_bytes": 3547109,
       "compressed_mib": 3.383,
-      "sha256": "ef21d0c4e2a0cbbc770d45ad1ee6e624d60a6ac1e1a46bd9034a25ec99d326c9",
+      "sha256": "95be8d17599b9d5b0a3247bed56a20a0b57266a75005613977a8c02549d139cc",
       "relative_url": "cdn-dist/remote-logistics-env.zip",
       "sample_files": [
         "runtime/blocks/distribution/bridge-arrow.png",
@@ -72,7 +72,7 @@
       "raw_bytes": 207511,
       "compressed_bytes": 216539,
       "compressed_mib": 0.207,
-      "sha256": "6aa602b002142bcd79de88658d7223215c2353d1754d2dc32a4aba7805549136",
+      "sha256": "d36ddfd5418698b6690694d85a1a39d801b9a3202289878ef680e9649e7376a9",
       "relative_url": "cdn-dist/remote-misc.zip",
       "sample_files": [
         "atlas/sheets/fluid-gas-atlas.png",
@@ -92,7 +92,7 @@
       "raw_bytes": 5814356,
       "compressed_bytes": 5836329,
       "compressed_mib": 5.566,
-      "sha256": "3514234c1426c97a32f6efcbb9c4f9c041a049cc2d3d8881ddf29b0221efd901",
+      "sha256": "4c02e6fc03ea49767c0496d64024b7d58ff75d685b2500cee8dfe7d9567896c6",
       "relative_url": "cdn-dist/remote-ui-extended.zip",
       "sample_files": [
         "design-kit/button_primary-disabled.png",
@@ -108,11 +108,11 @@
     {
       "bundle_id": "remote-units",
       "tier": "remote_cdn",
-      "file_count": 74,
-      "raw_bytes": 143389,
-      "compressed_bytes": 153752,
-      "compressed_mib": 0.147,
-      "sha256": "ae5a26ca8492640f668535b6ddafd0a70097174cd0ddd235b06aebbde3dddc01",
+      "file_count": 83,
+      "raw_bytes": 259466,
+      "compressed_bytes": 271240,
+      "compressed_mib": 0.259,
+      "sha256": "2d96989a8b151ef5dc9666a469319431902db999792e0fa9132a078a1fdbe22f",
       "relative_url": "cdn-dist/remote-units.zip",
       "sample_files": [
         "runtime/units/alpha-cell.png",

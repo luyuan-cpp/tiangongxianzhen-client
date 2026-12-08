@@ -1944,6 +1944,16 @@ MonoBehaviour:
     sprite: {fileID: 21300000, guid: 9eb6b2167ec923a42b53cd6acdbc0589, type: 3}
   - key: runtime/units/cleroi
     sprite: {fileID: 21300000, guid: f6ad71ec6b4614b4f956c6f27f622862, type: 3}
+  - key: runtime/units/collaris-cell
+    sprite: {fileID: 21300000, guid: 56ced5c550795ff4a8f9269d025d968e, type: 3}
+  - key: runtime/units/collaris-joint-base
+    sprite: {fileID: 21300000, guid: bd4d69345385771408e0d4f2d0c4ec26, type: 3}
+  - key: runtime/units/collaris-leg-base
+    sprite: {fileID: 21300000, guid: dbc5e95701b35c641b403faa202b8a43, type: 3}
+  - key: runtime/units/collaris-leg
+    sprite: {fileID: 21300000, guid: ecdedac2668f50146bdf74e9363fb2e5, type: 3}
+  - key: runtime/units/collaris
+    sprite: {fileID: 21300000, guid: db8dc0535e3f8b24e8389ea9a2d3b092, type: 3}
   - key: runtime/units/crawler-base
     sprite: {fileID: 21300000, guid: 6baeda99af4f41c4c81c34abac650744, type: 3}
   - key: runtime/units/crawler-cell
@@ -2062,6 +2072,14 @@ MonoBehaviour:
     sprite: {fileID: 21300000, guid: 591c1a5202532f44c9f76658b1530f1b, type: 3}
   - key: runtime/units/weapons/cleroi-weapon
     sprite: {fileID: 21300000, guid: 8f1192ba57675b6409f6083b533f66cf, type: 3}
+  - key: runtime/units/weapons/collaris-weapon-blade-heat
+    sprite: {fileID: 21300000, guid: 728d3dd8c86b60b449b5cdf154cf6300, type: 3}
+  - key: runtime/units/weapons/collaris-weapon-blade
+    sprite: {fileID: 21300000, guid: 6006f3c2d1c5a3c40bdba2fe2191c776, type: 3}
+  - key: runtime/units/weapons/collaris-weapon-heat
+    sprite: {fileID: 21300000, guid: 917c720fb2e6846448df4c20743254a9, type: 3}
+  - key: runtime/units/weapons/collaris-weapon
+    sprite: {fileID: 21300000, guid: 78cf9a299da5e43498e2a249099610b6, type: 3}
   - key: runtime/units/weapons/elude-weapon
     sprite: {fileID: 21300000, guid: c06e1b03170a0b348a48d504305c04c4, type: 3}
   - key: runtime/units/weapons/merui-weapon-heat
