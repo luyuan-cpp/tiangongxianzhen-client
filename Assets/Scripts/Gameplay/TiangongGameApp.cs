@@ -195,6 +195,7 @@ namespace Tiangong.Gameplay
                     _platform.HasPermanentAdFreeCard = resp.owns_ad_free_card;
                     SetStatus($"欢迎 {resp.nickname} · 灵玉 {resp.spirit_jade} · 永久通行证[{_activePassVolume}] XP {resp.pass_xp} · 0数值公平");
                     LoadFairStoreCatalog();
+                    LoadLightCardAndOffers();
                     LoadRotationStatus();
                     LoadFreeLoadouts();
                 });
@@ -647,6 +648,12 @@ namespace Tiangong.Gameplay
             networkClient.GetJson<StoreCatalogResponse>($"/api/v1/store/catalog?platform_tier={_platform.TierWireName}", (ok, resp, err) =>
             {
                 if (!ok || resp == null || !resp.ok || resp.items == null) return;
+                if (!resp.iap_enabled)
+                {
+                    if (fairStoreText != null)
+                        fairStoreText.text = "无版号小游戏合规纯 IAA 模式（隐藏内购，仅开放按需自愿激励视频 · 0数值）";
+                    return;
+                }
                 if (!ValidateCatalogFairPlay(resp.items))
                 {
                     Debug.LogError("[FairPlay] Blocked non-compliant store catalog!");
@@ -654,7 +661,7 @@ namespace Tiangong.Gameplay
                 }
                 if (fairStoreText != null)
                 {
-                    fairStoreText.text = $"良心商城已核验 {resp.items.Length} 项（全图仙阵套装/多卷永久通行证/四人&五行五黑包/房主共享DLC · 0数值/0抽卡）";
+                    fairStoreText.text = $"良心商城已核验 {resp.items.Length} 项（4卷永久手札/轻享卡/四选一自选匣/阵纹底纹/房主共享DLC · 0数值/0抽卡）";
                 }
             });
         }
@@ -668,6 +675,101 @@ namespace Tiangong.Gameplay
                     return false;
             }
             return true;
+        }
+
+        public static bool ValidateOffersFairPlay(FestivalOfferDto[] offers)
+        {
+            if (offers == null) return false;
+            foreach (var offer in offers)
+            {
+                if (offer.combat_bonus != 0 || offer.is_gacha)
+                    return false;
+                if (offer.original_price_cents > 0 && offer.original_price_cents <= offer.price_cents)
+                    return false;
+            }
+            return true;
+        }
+
+        public void LoadLightCardAndOffers()
+        {
+            if (_auth == null || networkClient == null) return;
+            networkClient.GetJson<LightCardStatusResponse>($"/api/v1/lightcard/status?player_id={_auth.player_id}", (ok, lc, _) =>
+            {
+                if (!ok || lc == null || !lc.ok || lc.combat_bonus != 0 || lc.daily_login_chore) return;
+                if (lc.active && fairStoreText != null)
+                    fairStoreText.text = $"仙途轻享生效中（剩 {lc.remaining_sec / 86400} 天 · 本周随心试穿余 {lc.weekly_trial_remaining}/{lc.weekly_trial_quota} · 云蓝图槽 {lc.max_total_loadout_slots}）";
+            });
+            networkClient.GetJson<StoreOffersResponse>($"/api/v1/store/offers?player_id={_auth.player_id}&platform_tier={_platform.TierWireName}", (ok, resp, _) =>
+            {
+                if (!ok || resp == null || !resp.ok || !resp.iap_enabled || resp.offers == null) return;
+                if (!ValidateOffersFairPlay(resp.offers))
+                    Debug.LogError("[FairPlay] Blocked non-compliant festival offers!");
+            });
+        }
+
+        public void TryBeforeBuyMapSkin(string skuId)
+        {
+            if (_auth == null || networkClient == null)
+            {
+                _activeMapSkinId = skuId;
+                SetStatus($"离线单局试穿【{skuId}】（先试后买，0数值）");
+                return;
+            }
+            networkClient.PostJson<CosmeticTrialRequest, CosmeticTrialResponse>("/api/v1/cosmetics/trial", new CosmeticTrialRequest
+            {
+                player_id = _auth.player_id,
+                sku_id = skuId
+            }, (ok, resp, err) =>
+            {
+                if (!ok || resp == null || !resp.ok || resp.combat_bonus != 0 || resp.permanent_granted)
+                {
+                    SetStatus($"试穿未触发: {err}");
+                    return;
+                }
+                _activeMapSkinId = resp.trial_map_skin_id;
+                SetStatus(resp.message);
+            });
+        }
+
+        public void ClaimPermanentPassRewards(string track = "free", int tier = 0)
+        {
+            if (_auth == null || networkClient == null) return;
+            networkClient.PostJson<PassClaimRequest, PassClaimResponse>("/api/v1/pass/claim", new PassClaimRequest
+            {
+                player_id = _auth.player_id,
+                volume_id = _activePassVolume,
+                tier = tier,
+                track = track
+            }, (ok, resp, err) =>
+            {
+                if (!ok || resp == null || !resp.ok || resp.expires || resp.combat_bonus != 0)
+                {
+                    SetStatus($"手札领奖提示: {err}");
+                    return;
+                }
+                SetStatus($"游历手札[{resp.volume_id}]已领取 {resp.claimed_count} 项（灵玉+{resp.granted_jade} · 永久不过期）");
+            });
+        }
+
+        public void BuyChooseOneFestivalOffer(string offerId, string chosenSkuId, int expectedPriceCents)
+        {
+            if (_auth == null || networkClient == null) return;
+            _platform.OpenPurchase(offerId, expectedPriceCents, payRes =>
+            {
+                if (!payRes.ok) return;
+                networkClient.PostJson<BuyOfferRequest, BuyOfferResponse>("/api/v1/store/buy_offer", new BuyOfferRequest
+                {
+                    player_id = _auth.player_id,
+                    offer_id = offerId,
+                    chosen_sku_id = chosenSkuId,
+                    expected_price_cents = expectedPriceCents,
+                    receipt_id = payRes.receiptId
+                }, (ok, resp, _) =>
+                {
+                    if (ok && resp != null && resp.ok && resp.combat_bonus == 0)
+                        SetStatus($"自选匣直购成功！已精准入柜 {resp.granted_skus?.Length ?? 0} 件纯外观（0抽卡/0数值）");
+                });
+            });
         }
 
         public void BuyOrPreviewFullMapSkinSet()
@@ -698,9 +800,15 @@ namespace Tiangong.Gameplay
             });
         }
 
+        private static readonly string[] PermanentPassVolumeCycle =
+        {
+            "vol1_spring_fortune", "vol2_qingcheng_artisan", "vol3_xuanshui_vein", "vol4_lihuo_furnace"
+        };
+
         public void SwitchPermanentPassVolume()
         {
-            string nextVol = _activePassVolume == "vol1_spring_fortune" ? "vol2_qingcheng_artisan" : "vol1_spring_fortune";
+            int curIdx = System.Array.IndexOf(PermanentPassVolumeCycle, _activePassVolume);
+            string nextVol = PermanentPassVolumeCycle[(curIdx + 1) % PermanentPassVolumeCycle.Length];
             if (_auth == null || networkClient == null)
             {
                 _activePassVolume = nextVol;

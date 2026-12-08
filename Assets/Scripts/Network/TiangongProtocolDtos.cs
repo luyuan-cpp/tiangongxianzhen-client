@@ -26,9 +26,13 @@ namespace Tiangong.Network
         public int pass_xp;
         public string active_pass_volume_id;
         public bool owns_ad_free_card;
+        public bool light_card_active;
+        public long light_card_remaining_sec;
         public string equipped_skin_id;
         public string equipped_map_skin_id;
         public string equipped_room_theme_id;
+        public string equipped_core_sigil_id;
+        public string equipped_card_bg_id;
         public string[] owned_skus;
         public string[] achievements;
     }
@@ -81,7 +85,11 @@ namespace Tiangong.Network
         public bool expires;     // HARD INVARIANT: ALWAYS false
         public bool shares_visual_with_party;
         public bool shares_dlc_access_with_party;
+        public bool giftable;
         public int bundle_seats;
+        public int perk_duration_days;
+        public int vault_slot_delta;
+        public int max_purchases;
         public string map_id;
         public string pass_volume_id;
         public string icon_key;
@@ -93,6 +101,7 @@ namespace Tiangong.Network
     {
         public bool ok;
         public string platform_tier;
+        public bool iap_enabled;
         public bool fairplay_verified;
         public int max_combat_bonus;
         public StoreItemDto[] items;
@@ -111,11 +120,17 @@ namespace Tiangong.Network
     public class StorePurchaseResponse
     {
         public bool ok;
+        public bool duplicate;
         public string sku_id;
+        public string gift_id;
         public int combat_bonus;
         public bool owns_ad_free_card;
+        public bool light_card_active;
+        public long light_card_remaining_sec;
         public string equipped_map_skin_id;
         public string equipped_room_theme_id;
+        public string equipped_core_sigil_id;
+        public string equipped_card_bg_id;
         public string active_pass_volume_id;
         public string message;
         public string error;
@@ -129,6 +144,8 @@ namespace Tiangong.Network
         public string skin_id;
         public string map_skin_id;
         public string room_theme_id;
+        public string core_sigil_id;
+        public string card_bg_id;
     }
 
     [Serializable]
@@ -138,6 +155,8 @@ namespace Tiangong.Network
         public string equipped_skin_id;
         public string equipped_map_skin_id;
         public string equipped_room_theme_id;
+        public string equipped_core_sigil_id;
+        public string equipped_card_bg_id;
         public int combat_bonus;
     }
 
@@ -146,6 +165,7 @@ namespace Tiangong.Network
     {
         public string player_id;
         public string placement_id;
+        public string target_sku_id;
     }
 
     [Serializable]
@@ -158,6 +178,8 @@ namespace Tiangong.Network
         public int bonus_pass_xp;
         public string granted_trial_map_skin;
         public bool granted_extra_reroll;
+        public int weekly_used;
+        public int weekly_cap;
         public int combat_bonus;
         public string message;
     }
@@ -167,10 +189,14 @@ namespace Tiangong.Network
     {
         public int tier;
         public int required_xp;
+        public int free_reward_jade;
+        public string free_reward_name;
         public string reward_sku_id;
         public string reward_name;
         public int combat_bonus;
         public bool unlocked;
+        public bool free_claimed;
+        public bool premium_claimed;
         public bool claimed;
     }
 
@@ -233,6 +259,8 @@ namespace Tiangong.Network
         public string skin_id;
         public string map_skin_id;
         public string room_theme_id;
+        public string core_sigil_id;
+        public string card_bg_id;
         public bool ready;
         public int combat_bonus;
     }
@@ -371,6 +399,7 @@ namespace Tiangong.Network
         public bool ok;
         public int active_slot;
         public int max_free_slots;
+        public int max_total_slots;
         public int combat_bonus;
         public CommanderSkillDefDto[] free_skills;
         public ArraySealDefDto[] free_seals;
@@ -444,5 +473,125 @@ namespace Tiangong.Network
         public bool ok;
         public int active_slot;
         public BuildLoadoutPresetDto preset;
+    }
+
+    // Zero-chore Light Card, Cosmetic Trials, Dual-Track Pass Claim, Scheduled/Choose-One Offers & Multi-Series Bundles
+    [Serializable]
+    public class PassClaimRequest
+    {
+        public string player_id;
+        public string volume_id;
+        public int tier;
+        public string track; // free | premium | both
+    }
+
+    [Serializable]
+    public class PassClaimResponse
+    {
+        public bool ok;
+        public string volume_id;
+        public string track;
+        public bool owned;
+        public bool expires;
+        public int current_xp;
+        public int claimed_count;
+        public int granted_jade;
+        public string[] granted_skus;
+        public int combat_bonus;
+        public PassTierDto[] tiers;
+    }
+
+    [Serializable]
+    public class LightCardStatusResponse
+    {
+        public bool ok;
+        public bool active;
+        public long expires_at_ms;
+        public long remaining_sec;
+        public int max_stack_days;
+        public int weekly_trial_quota;
+        public int weekly_trial_remaining;
+        public int bonus_vault_slots;
+        public int max_total_loadout_slots;
+        public bool daily_login_chore; // Always false
+        public int combat_bonus;       // Always 0
+        public string summary;
+    }
+
+    [Serializable]
+    public class CosmeticTrialRequest
+    {
+        public string player_id;
+        public string sku_id;
+    }
+
+    [Serializable]
+    public class CosmeticTrialResponse
+    {
+        public bool ok;
+        public string trial_map_skin_id;
+        public string source;
+        public bool permanent_granted; // Always false
+        public int light_card_trials_left;
+        public int combat_bonus;
+        public string message;
+    }
+
+    [Serializable]
+    public class FestivalOfferDto
+    {
+        public string offer_id;
+        public string name;
+        public string description;
+        public string grant_mode; // all | choose_one
+        public int price_cents;
+        public int original_price_cents;
+        public int lifetime_limit;
+        public int bought_count;
+        public int remaining_limit;
+        public long start_time_ms;
+        public long end_time_ms;
+        public string[] candidate_skus;
+        public int combat_bonus; // Always 0
+        public bool is_gacha;    // Always false
+    }
+
+    [Serializable]
+    public class StoreOffersResponse
+    {
+        public bool ok;
+        public bool iap_enabled;
+        public long server_time_ms;
+        public FestivalOfferDto[] offers;
+    }
+
+    [Serializable]
+    public class BuyOfferRequest
+    {
+        public string player_id;
+        public string offer_id;
+        public string chosen_sku_id;
+        public int expected_price_cents;
+        public string receipt_id;
+    }
+
+    [Serializable]
+    public class BuyOfferResponse
+    {
+        public bool ok;
+        public bool duplicate;
+        public string offer_id;
+        public string[] granted_skus;
+        public int paid_cents;
+        public int combat_bonus;
+        public string[] owned_skus;
+    }
+
+    [Serializable]
+    public class SeriesBundlesListResponse
+    {
+        public bool ok;
+        public int combat_bonus;
+        public SeriesBundleQuoteResponse[] series;
     }
 }

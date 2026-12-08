@@ -331,7 +331,30 @@ namespace Tiangong.Editor
                 return false;
             }
 
-            summary = "4_platform_adapters+jsonutility_dtos+xuanming_rotation_skills_match+0p2w_guard_passed";
+            // Check 5: Revenue V2 DTOs (Light Card, Choose-One Offers, Cosmetic Trial, Dual-Track Pass) + FairPlay Guard
+            var sampleLc = JsonUtility.FromJson<LightCardStatusResponse>(
+                "{\"ok\":true,\"active\":true,\"remaining_sec\":7776000,\"max_stack_days\":180,\"weekly_trial_quota\":3,\"weekly_trial_remaining\":3,\"daily_login_chore\":false,\"combat_bonus\":0}");
+            var sampleOffers = JsonUtility.FromJson<StoreOffersResponse>(
+                "{\"ok\":true,\"iap_enabled\":true,\"server_time_ms\":1796600000000,\"offers\":[{\"offer_id\":\"fest_spring_choose_one\",\"grant_mode\":\"choose_one\",\"price_cents\":1200,\"original_price_cents\":1800,\"combat_bonus\":0,\"is_gacha\":false}]}");
+            var sampleTrial = JsonUtility.FromJson<CosmeticTrialResponse>(
+                "{\"ok\":true,\"trial_map_skin_id\":\"map_skin_spring_wealth_set\",\"source\":\"lifetime_free_trial\",\"permanent_granted\":false,\"combat_bonus\":0}");
+            var sampleClaim = JsonUtility.FromJson<PassClaimResponse>(
+                "{\"ok\":true,\"volume_id\":\"vol1_spring_fortune\",\"track\":\"premium\",\"owned\":true,\"expires\":false,\"claimed_count\":5,\"combat_bonus\":0}");
+            if (sampleLc == null || sampleLc.daily_login_chore || sampleLc.combat_bonus != 0 ||
+                sampleOffers == null || !TiangongGameApp.ValidateOffersFairPlay(sampleOffers.offers) ||
+                sampleTrial == null || sampleTrial.permanent_granted || sampleClaim == null || sampleClaim.expires)
+            {
+                summary = "dto_revenue_v2_roundtrip_failed";
+                return false;
+            }
+            var badGachaOffer = new[] { new FestivalOfferDto { offer_id = "bad_gacha", price_cents = 100, original_price_cents = 200, combat_bonus = 0, is_gacha = true } };
+            if (TiangongGameApp.ValidateOffersFairPlay(badGachaOffer))
+            {
+                summary = "fairplay_guard_failed_to_reject_gacha_offer";
+                return false;
+            }
+
+            summary = "4_platform_adapters+jsonutility_dtos+xuanming_rotation_skills_match+revenue_v2+0p2w_guard_passed";
             return true;
         }
 
