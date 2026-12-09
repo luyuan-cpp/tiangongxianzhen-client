@@ -52,6 +52,7 @@ namespace Tiangong.Gameplay
         private string _activeSkill2Id = "skill_taiping_lingdun";
         private string _activeSealId = "seal_pozhen_rui";
         private string _activeBlueprintId = "twin_duo_bunker";
+        private string _lastAiIntentHint = "";
         private bool _endlessMode;
         private string[] _partyAffixes = { "rich_veins" };
 
@@ -995,6 +996,11 @@ namespace Tiangong.Gameplay
                 for (int i = 0; i < snap.encounter.options.Length; i++)
                     labels.Add($"[{i + 1}]{snap.encounter.options[i].title}");
                 SetStatus($"波次奇遇：{string.Join(" ", labels)} | T重随(剩{snap.encounter.rerolls_left}) | X跳过(+{snap.encounter.skip_copper_bonus}铜/{snap.encounter.skip_lead_bonus}铅)");
+            }
+            else if (!string.IsNullOrEmpty(snap.ai_intent_hint) && snap.ai_intent_hint != _lastAiIntentHint)
+            {
+                _lastAiIntentHint = snap.ai_intent_hint;
+                SetStatus($"敌军动向：{snap.ai_intent_hint}");
             }
             SyncBuildings(snap.buildings, springWealthSkin);
             SyncEnemies(snap.enemies);

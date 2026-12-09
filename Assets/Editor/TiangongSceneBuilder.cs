@@ -354,7 +354,18 @@ namespace Tiangong.Editor
                 return false;
             }
 
-            summary = "4_platform_adapters+jsonutility_dtos+xuanming_rotation_skills_match+revenue_v2+0p2w_guard_passed";
+            // Check 6: Human-like PvE AI snapshot & opt-in AI teammate DTO round-trip
+            var sampleSnap = JsonUtility.FromJson<BattleSnapshotDto>(
+                "{\"type\":\"snapshot\",\"room_id\":\"r_ai\",\"ai_persona\":\"raider\",\"ai_tactic\":\"probe_flank\",\"ai_intent_hint\":\"【奇袭偷矿流】斥候试探左路\",\"combat_bonus\":0,\"players\":[{\"player_id\":\"ai_companion_1\",\"is_bot\":true,\"bot_persona\":\"guardian\",\"combat_bonus\":0}]}");
+            if (sampleSnap == null || sampleSnap.ai_persona != "raider" || sampleSnap.ai_tactic != "probe_flank" ||
+                string.IsNullOrEmpty(sampleSnap.ai_intent_hint) || sampleSnap.players == null || sampleSnap.players.Length != 1 ||
+                !sampleSnap.players[0].is_bot || sampleSnap.players[0].combat_bonus != 0)
+            {
+                summary = "dto_pve_ai_snapshot_roundtrip_failed";
+                return false;
+            }
+
+            summary = "4_platform_adapters+jsonutility_dtos+xuanming_rotation_skills_match+revenue_v2+pve_ai_dto+0p2w_guard_passed";
             return true;
         }
 

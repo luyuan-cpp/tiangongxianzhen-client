@@ -320,7 +320,7 @@ namespace Tiangong.Network
     }
 
     [Serializable] public class ResourceEntryDto { public string item_id; public int amount; }
-    [Serializable] public class BattlePlayerDto { public string player_id; public string nickname; public string skin_id; public bool online; public float x; public float y; public int built_count; public int kills_assist; public string skill_1_id; public float skill_1_cd; public string skill_2_id; public float skill_2_cd; public string seal_id; public int resonance_triggers; public int combat_bonus; }
+    [Serializable] public class BattlePlayerDto { public string player_id; public string nickname; public string skin_id; public bool online; public bool is_bot; public string bot_persona; public float x; public float y; public int built_count; public int kills_assist; public string skill_1_id; public float skill_1_cd; public string skill_2_id; public float skill_2_cd; public string seal_id; public int resonance_triggers; public int combat_bonus; }
     [Serializable] public class BuildingDto { public int id; public string block_type; public string sprite_key; public int tile_x; public int tile_y; public int rotation; public int hp; public int max_hp; public bool powered; public float pulse_alpha; public float shield_load; public string owner_id; }
     [Serializable] public class EnemyDto { public int id; public string unit_type; public string sprite_key; public float x; public float y; public int hp; public int max_hp; public float weapon_heat; public bool is_boss; }
     [Serializable] public class ProjectileDto { public int id; public string projectile_type; public string front_sprite_key; public string back_sprite_key; public float x; public float y; public float angle_deg; public bool from_enemy; }
@@ -352,6 +352,9 @@ namespace Tiangong.Network
         public string shared_map_skin_id;
         public string last_skill_event;
         public string last_firework_by;
+        public string ai_persona;
+        public string ai_tactic;
+        public string ai_intent_hint;
         public int combat_bonus;
         public long server_ms;
         public long echo_client_ms;
