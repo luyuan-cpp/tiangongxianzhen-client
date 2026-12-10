@@ -20,10 +20,14 @@ namespace Tiangong.Gameplay
         public TiangongRemoteAssetLoader remoteAssetLoader;
         public TiangongUnifiedInputController inputController;
         public TiangongUiFocusNavigator focusNavigator;
+        public TiangongCameraController cameraController;
+        public TiangongVfxAndJuice vfxAndJuice;
+        public TiangongAudioDirector audioDirector;
 
         [Header("Bound HUD References")]
         public Text statusBannerText;
         public Text resourceBarText;
+        public Text wavePreviewText;
         public Text rotationBannerText;
         public Text resonanceBannerText;
         public Text fairStoreText;
@@ -39,6 +43,15 @@ namespace Tiangong.Gameplay
         public Button startWaveButton;
         public Button castSkill1Button;
         public Button castSkill2Button;
+        public Button[] buildPaletteButtons;
+
+        [Header("Encounter Modal Panel")]
+        public GameObject backgroundHudGroup;
+        public GameObject encounterPanel;
+        public Button[] encounterOptionButtons;
+        public Text[] encounterOptionLabels;
+        public Button encounterRerollButton;
+        public Button encounterSkipButton;
 
         private IPlatformService _platform;
         private AuthLoginResponse _auth;
@@ -69,23 +82,99 @@ namespace Tiangong.Gameplay
         private readonly List<EnemyDto> _offlineEnemies = new List<EnemyDto>();
         private readonly List<ProjectileDto> _offlineProjs = new List<ProjectileDto>();
 
+        private sealed class BuildingView
+        {
+            public GameObject root;
+            public Transform tf;
+            public SpriteRenderer mainSr;
+            public SpriteRenderer pulseSr;
+            public SpriteRenderer shieldSr;
+            public SpriteRenderer auraSr;
+            public string blockType;
+            public bool isTurret;
+            public bool isPowerNode;
+            public bool powered;
+            public Vector3 worldPos;
+        }
+
+        private sealed class EnemyView
+        {
+            public GameObject root;
+            public Transform tf;
+            public SpriteRenderer sr;
+            public SpriteRenderer heatSr;
+            public SpriteRenderer hpFillSr;
+            public GameObject hpBarGo;
+            public Vector3 prevPos;
+            public Vector3 targetPos;
+            public float lastSnapTime;
+            public float hitFlashTimer;
+            public int lastHp;
+            public int maxHp;
+            public Color baseColor;
+        }
+
+        private sealed class ProjView
+        {
+            public GameObject root;
+            public Transform tf;
+            public SpriteRenderer backSr;
+            public SpriteRenderer frontSr;
+            public Vector3 prevPos;
+            public Vector3 targetPos;
+            public float lastSnapTime;
+            public string frontKey;
+            public string backKey;
+        }
+
         private Transform _worldRoot;
-        private readonly Dictionary<int, GameObject> _buildingViews = new Dictionary<int, GameObject>();
-        private readonly Dictionary<int, GameObject> _enemyViews = new Dictionary<int, GameObject>();
-        private readonly Dictionary<int, GameObject> _projViews = new Dictionary<int, GameObject>();
+        private SpriteRenderer _cursorMarkerSr;
+        private readonly List<SpriteRenderer> _floorRenderers = new List<SpriteRenderer>(768);
+        private readonly Dictionary<int, BuildingView> _buildingViews = new Dictionary<int, BuildingView>();
+        private readonly Dictionary<int, EnemyView> _enemyViews = new Dictionary<int, EnemyView>();
+        private readonly Dictionary<int, ProjView> _projViews = new Dictionary<int, ProjView>();
+        private readonly Stack<BuildingView> _buildingPool = new Stack<BuildingView>(64);
+        private readonly Stack<EnemyView> _enemyPool = new Stack<EnemyView>(32);
+        private readonly Stack<ProjView> _projPool = new Stack<ProjView>(64);
+        private readonly HashSet<int> _aliveScratch = new HashSet<int>();
+        private readonly List<int> _removeScratch = new List<int>(64);
+        private readonly List<BuildingView> _powerNodeBuf = new List<BuildingView>(16);
+        private readonly List<BuildingView> _poweredBuf = new List<BuildingView>(48);
+
+        private bool _encounterModalOpen;
+        private int _prevCoreHp = -1;
+        private string _appliedFloorThemeKey = "";
+        private string _lastHudKey = "";
+        private string _lastWavePreviewStr = "";
+        private string _lastPhase = "";
 
         private static readonly string[] BuildPalette =
         {
-            "duo", "mechanical-drill", "conveyor", "copper-wall", "regen-projector", "force-projector"
+            "duo", "mechanical-drill", "conveyor", "copper-wall", "scatter", "force-projector"
         };
 
-        private static readonly Dictionary<string, string> BlockSpriteMap = new Dictionary<string, string>
+        private static readonly Dictionary<string, int> OfflineCopperCosts = new Dictionary<string, int>
+        {
+            { "duo", 35 },
+            { "mechanical-drill", 18 },
+            { "conveyor", 4 },
+            { "copper-wall", 12 },
+            { "scatter", 40 },
+            { "force-projector", 60 }
+        };
+
+        public static readonly Dictionary<string, string> BlockSpriteMap = new Dictionary<string, string>
         {
             { "core-shard", "blocks/storage/core-shard" },
             { "mechanical-drill", "blocks/drills/mechanical-drill" },
-            { "conveyor", "blocks/distribution/conveyor-0-0" },
+            { "conveyor", "blocks/distribution/conveyors/conveyor-0-0" },
+            { "kiln", "blocks/production/kiln" },
             { "copper-wall", "blocks/walls/copper-wall" },
-            { "duo", "blocks/turrets/duo" },
+            { "power-node", "blocks/power/power-node" },
+            { "duo", "blocks/turrets/duo/duo-preview" },
+            { "scatter", "blocks/turrets/scatter/scatter-preview" },
+            { "arc", "blocks/turrets/arc" },
+            { "hail", "blocks/turrets/hail" },
             { "regen-projector", "blocks/defense/regen-projector" },
             { "force-projector", "blocks/defense/force-projector" }
         };
@@ -96,10 +185,17 @@ namespace Tiangong.Gameplay
                 artRegistry = Resources.Load<TiangongArtRegistry>("TiangongArtRegistry");
             if (artRegistry != null)
                 artRegistry.RebuildIndex();
+            if (cameraController == null && Camera.main != null)
+                cameraController = Camera.main.GetComponent<TiangongCameraController>();
+            if (vfxAndJuice == null)
+                vfxAndJuice = GetComponent<TiangongVfxAndJuice>();
+            if (audioDirector == null)
+                audioDirector = GetComponent<TiangongAudioDirector>();
 
             _platform = PlatformServiceFactory.Create();
             _worldRoot = new GameObject("TiangongBattlefield").transform;
             BuildFloorGrid();
+            CreateCursorMarker();
 
             if (networkClient != null)
             {
@@ -117,27 +213,35 @@ namespace Tiangong.Gameplay
                 inputController.OnRemoveRequested += HandleRemoveTile;
                 inputController.OnDeployBlueprintRequested += HandleDeployBlueprint;
                 inputController.OnStartWaveRequested += HandleStartWave;
+                inputController.OnBuildSlotChanged += UpdateBuildSlotHighlight;
+                UpdateBuildSlotHighlight(inputController.SelectedBuildSlot);
             }
 
             WireButtons();
+            if (encounterPanel != null) encounterPanel.SetActive(false);
             BeginPlatformLogin();
         }
 
         private void Update()
         {
-            if (UnityEngine.Input.GetKeyDown(KeyCode.Q)) CastSkill1();
-            if (UnityEngine.Input.GetKeyDown(KeyCode.E)) CastSkill2();
-            if (UnityEngine.Input.GetKeyDown(KeyCode.F)) CastPartyFirework();
-            if (UnityEngine.Input.GetKeyDown(KeyCode.R)) ReconnectCoopBattle();
-            if (UnityEngine.Input.GetKeyDown(KeyCode.Tab)) CycleFreeLoadoutPreset();
-            if (UnityEngine.Input.GetKeyDown(KeyCode.V)) ToggleEndlessAndAffix();
-            if (_lastSnapshot != null && _lastSnapshot.encounter != null && _lastSnapshot.encounter.active)
+            UpdateCursorMarker();
+
+            if (_encounterModalOpen)
             {
                 if (UnityEngine.Input.GetKeyDown(KeyCode.Alpha1)) ChooseEncounterOption(0);
                 else if (UnityEngine.Input.GetKeyDown(KeyCode.Alpha2)) ChooseEncounterOption(1);
                 else if (UnityEngine.Input.GetKeyDown(KeyCode.Alpha3)) ChooseEncounterOption(2);
                 else if (UnityEngine.Input.GetKeyDown(KeyCode.T)) RerollEncounter();
                 else if (UnityEngine.Input.GetKeyDown(KeyCode.X)) SkipEncounter();
+            }
+            else
+            {
+                if (UnityEngine.Input.GetKeyDown(KeyCode.Q)) CastSkill1();
+                if (UnityEngine.Input.GetKeyDown(KeyCode.E)) CastSkill2();
+                if (UnityEngine.Input.GetKeyDown(KeyCode.F)) CastPartyFirework();
+                if (UnityEngine.Input.GetKeyDown(KeyCode.R)) ReconnectCoopBattle();
+                if (UnityEngine.Input.GetKeyDown(KeyCode.Tab)) CycleFreeLoadoutPreset();
+                if (UnityEngine.Input.GetKeyDown(KeyCode.V)) ToggleEndlessAndAffix();
             }
 
             if (!_offlineSandbox) return;
@@ -149,20 +253,93 @@ namespace Tiangong.Gameplay
             }
         }
 
+        private void LateUpdate()
+        {
+            float now = Time.unscaledTime;
+            float dt = Time.unscaledDeltaTime;
+
+            foreach (var kv in _enemyViews)
+            {
+                var ev = kv.Value;
+                if (ev == null || ev.tf == null || !ev.root.activeSelf) continue;
+                float t = Mathf.Clamp01((now - ev.lastSnapTime) / 0.10f);
+                ev.tf.position = Vector3.Lerp(ev.prevPos, ev.targetPos, t);
+                if (ev.hitFlashTimer > 0f)
+                {
+                    ev.hitFlashTimer -= dt;
+                    if (ev.sr != null)
+                        ev.sr.color = ev.hitFlashTimer > 0f ? Color.white : ev.baseColor;
+                }
+            }
+
+            foreach (var kv in _projViews)
+            {
+                var pv = kv.Value;
+                if (pv == null || pv.tf == null || !pv.root.activeSelf) continue;
+                float t = Mathf.Clamp01((now - pv.lastSnapTime) / 0.10f);
+                pv.tf.position = Vector3.Lerp(pv.prevPos, pv.targetPos, t);
+            }
+        }
+
         private void WireButtons()
         {
-            if (createPartyButton != null) createPartyButton.onClick.AddListener(CreateCoopParty);
-            if (startBattleButton != null) startBattleButton.onClick.AddListener(StartCoopBattle);
-            if (soloQuickPlayButton != null) soloQuickPlayButton.onClick.AddListener(StartOfflineQuickPlay);
-            if (quickMatchButton != null) quickMatchButton.onClick.AddListener(QuickMatchBackfill);
-            if (fairStoreButton != null) fairStoreButton.onClick.AddListener(BuyOrPreviewFullMapSkinSet);
-            if (seriesBundleButton != null) seriesBundleButton.onClick.AddListener(BuySeriesCompleteBundle);
-            if (passVolumeSwitchButton != null) passVolumeSwitchButton.onClick.AddListener(SwitchPermanentPassVolume);
-            if (voluntaryAdOrDlcButton != null) voluntaryAdOrDlcButton.onClick.AddListener(HandleTieredMonetizationAction);
+            if (createPartyButton != null) createPartyButton.onClick.AddListener(() => { audioDirector?.PlayUiClick(); CreateCoopParty(); });
+            if (startBattleButton != null) startBattleButton.onClick.AddListener(() => { audioDirector?.PlayUiClick(); StartCoopBattle(); });
+            if (soloQuickPlayButton != null) soloQuickPlayButton.onClick.AddListener(() => { audioDirector?.PlayUiClick(); StartOfflineQuickPlay(); });
+            if (quickMatchButton != null) quickMatchButton.onClick.AddListener(() => { audioDirector?.PlayUiClick(); QuickMatchBackfill(); });
+            if (fairStoreButton != null) fairStoreButton.onClick.AddListener(() => { audioDirector?.PlayUiClick(); BuyOrPreviewFullMapSkinSet(); });
+            if (seriesBundleButton != null) seriesBundleButton.onClick.AddListener(() => { audioDirector?.PlayUiClick(); BuySeriesCompleteBundle(); });
+            if (passVolumeSwitchButton != null) passVolumeSwitchButton.onClick.AddListener(() => { audioDirector?.PlayUiClick(); SwitchPermanentPassVolume(); });
+            if (voluntaryAdOrDlcButton != null) voluntaryAdOrDlcButton.onClick.AddListener(() => { audioDirector?.PlayUiClick(); HandleTieredMonetizationAction(); });
             if (deployBlueprintButton != null) deployBlueprintButton.onClick.AddListener(HandleDeployBlueprint);
             if (startWaveButton != null) startWaveButton.onClick.AddListener(HandleStartWave);
             if (castSkill1Button != null) castSkill1Button.onClick.AddListener(CastSkill1);
             if (castSkill2Button != null) castSkill2Button.onClick.AddListener(CastSkill2);
+
+            if (buildPaletteButtons != null)
+            {
+                for (int i = 0; i < buildPaletteButtons.Length; i++)
+                {
+                    int slotIdx = i;
+                    var btn = buildPaletteButtons[i];
+                    if (btn == null) continue;
+                    btn.onClick.AddListener(() =>
+                    {
+                        audioDirector?.PlayUiClick();
+                        inputController?.SelectBuildSlot(slotIdx);
+                    });
+                }
+            }
+
+            if (encounterOptionButtons != null)
+            {
+                for (int i = 0; i < encounterOptionButtons.Length; i++)
+                {
+                    int optIdx = i;
+                    var btn = encounterOptionButtons[i];
+                    if (btn == null) continue;
+                    btn.onClick.AddListener(() =>
+                    {
+                        audioDirector?.PlayUiClick();
+                        ChooseEncounterOption(optIdx);
+                    });
+                }
+            }
+            if (encounterRerollButton != null) encounterRerollButton.onClick.AddListener(() => { audioDirector?.PlayUiClick(); RerollEncounter(); });
+            if (encounterSkipButton != null) encounterSkipButton.onClick.AddListener(() => { audioDirector?.PlayUiClick(); SkipEncounter(); });
+        }
+
+        private void UpdateBuildSlotHighlight(int activeSlot)
+        {
+            if (buildPaletteButtons == null) return;
+            for (int i = 0; i < buildPaletteButtons.Length; i++)
+            {
+                var btn = buildPaletteButtons[i];
+                if (btn == null || btn.targetGraphic == null) continue;
+                btn.targetGraphic.color = (i == activeSlot)
+                    ? new Color(1f, 0.90f, 0.45f, 1f)
+                    : new Color(0.86f, 0.86f, 0.86f, 0.92f);
+            }
         }
 
         private void BeginPlatformLogin()
@@ -261,15 +438,16 @@ namespace Tiangong.Gameplay
                 var target = _offlineEnemies[0];
                 foreach (var b in _offlineBuildings)
                 {
-                    if (b.block_type != "duo") continue;
+                    if (b.block_type != "duo" && b.block_type != "scatter" && b.block_type != "arc" && b.block_type != "hail") continue;
                     float dx = target.x - b.tile_x;
                     float dy = target.y - b.tile_y;
+                    string pt = b.block_type == "scatter" ? "shell" : (b.block_type == "arc" ? "large-orb" : (b.block_type == "hail" ? "large-bomb" : "bullet"));
                     _offlineProjs.Add(new ProjectileDto
                     {
                         id = _offlineNextId++,
-                        projectile_type = "bullet",
-                        front_sprite_key = "effects/bullet",
-                        back_sprite_key = "effects/bullet-back",
+                        projectile_type = pt,
+                        front_sprite_key = $"effects/{pt}",
+                        back_sprite_key = $"effects/{pt}-back",
                         x = b.tile_x,
                         y = b.tile_y,
                         angle_deg = Mathf.Atan2(dy, dx) * Mathf.Rad2Deg
@@ -416,7 +594,13 @@ namespace Tiangong.Gameplay
 
         public void CastSkill1()
         {
+            audioDirector?.PlaySkill();
+            cameraController?.AddTrauma(0.22f);
             Vector2Int tile = inputController != null ? inputController.CursorTile : new Vector2Int(16, 12);
+            if (vfxAndJuice != null)
+            {
+                vfxAndJuice.SpawnBurst(new Vector3(tile.x - 16f, tile.y - 12f, -0.2f), new Color(0.75f, 0.5f, 1f), 10, 3.8f);
+            }
             if (_offlineSandbox)
             {
                 for (int i = _offlineEnemies.Count - 1; i >= 0; i--)
@@ -439,6 +623,7 @@ namespace Tiangong.Gameplay
 
         public void CastSkill2()
         {
+            audioDirector?.PlaySkill();
             Vector2Int tile = inputController != null ? inputController.CursorTile : new Vector2Int(16, 12);
             if (_offlineSandbox)
             {
@@ -876,13 +1061,19 @@ namespace Tiangong.Gameplay
         private void HandlePlaceTile(Vector2Int tile, int slot)
         {
             string block = BuildPalette[Mathf.Clamp(slot, 0, BuildPalette.Length - 1)];
+            audioDirector?.PlayBuild();
             if (_offlineSandbox)
             {
-                if (_offlineCopper >= 20)
+                int cost = OfflineCopperCosts.TryGetValue(block, out int c) ? c : 20;
+                if (_offlineCopper >= cost)
                 {
-                    _offlineCopper -= 20;
+                    _offlineCopper -= cost;
                     AddOfflineBuilding(block, tile.x, tile.y);
                     EmitOfflineSnapshot();
+                }
+                else
+                {
+                    SetStatus($"灵铜不足（需要 {cost} 灵铜建造 {block}）");
                 }
                 return;
             }
@@ -897,6 +1088,7 @@ namespace Tiangong.Gameplay
 
         private void HandleRemoveTile(Vector2Int tile)
         {
+            audioDirector?.PlayUiClick();
             if (_offlineSandbox)
             {
                 _offlineBuildings.RemoveAll(b => b.tile_x == tile.x && b.tile_y == tile.y && b.block_type != "core-shard");
@@ -913,6 +1105,7 @@ namespace Tiangong.Gameplay
 
         private void HandleDeployBlueprint()
         {
+            audioDirector?.PlayBuild();
             Vector2Int origin = inputController != null ? inputController.CursorTile : new Vector2Int(13, 12);
             if (_offlineSandbox)
             {
@@ -934,11 +1127,16 @@ namespace Tiangong.Gameplay
 
         private void HandleStartWave()
         {
+            audioDirector?.PlayWaveStart();
             if (_offlineSandbox)
             {
                 _offlineWave++;
-                _offlineEnemies.Add(new EnemyDto { id = _offlineNextId++, unit_type = "dagger", sprite_key = "units/dagger", x = 3f, y = 12f, hp = 90, max_hp = 90 });
-                _offlineEnemies.Add(new EnemyDto { id = _offlineNextId++, unit_type = "merui", sprite_key = "units/merui", x = 28f, y = 12f, hp = 140, max_hp = 140 });
+                _offlineEnemies.Add(new EnemyDto { id = _offlineNextId++, unit_type = "dagger", sprite_key = "units/dagger", x = 3f, y = 12f, hp = 110, max_hp = 110 });
+                _offlineEnemies.Add(new EnemyDto { id = _offlineNextId++, unit_type = "merui", sprite_key = "units/merui", x = 28f, y = 12f, hp = 170, max_hp = 170, armor = 3 });
+                if (_offlineWave >= 2)
+                {
+                    _offlineEnemies.Add(new EnemyDto { id = _offlineNextId++, unit_type = "flare", sprite_key = "units/flare", x = 16f, y = 2f, hp = 105, max_hp = 105, is_flying = true });
+                }
                 EmitOfflineSnapshot();
                 return;
             }
@@ -949,21 +1147,65 @@ namespace Tiangong.Gameplay
         {
             if (artRegistry == null) return;
             Sprite grass = artRegistry.GetSprite("runtime/blocks/environment/grass1");
-            Sprite ore = artRegistry.GetSprite("runtime/blocks/environment/ore-copper1");
+            Sprite stone = artRegistry.GetSprite("runtime/blocks/environment/stone1");
+            Sprite oreCopper = artRegistry.GetSprite("runtime/blocks/environment/ore-copper1");
+            Sprite oreLead = artRegistry.GetSprite("runtime/blocks/environment/ore-lead1");
             if (grass == null) return;
 
-            for (int x = 0; x < 32; x += 2)
+            for (int x = 0; x < 32; x++)
             {
-                for (int y = 0; y < 24; y += 2)
+                for (int y = 0; y < 24; y++)
                 {
                     var go = new GameObject($"Tile_{x}_{y}");
                     go.transform.SetParent(_worldRoot, false);
                     go.transform.position = new Vector3(x - 16f, y - 12f, 2f);
                     var sr = go.AddComponent<SpriteRenderer>();
-                    sr.sprite = ((x + y) % 8 == 0 && ore != null) ? ore : grass;
+                    if ((x + y) % 13 == 0 && oreCopper != null) sr.sprite = oreCopper;
+                    else if ((x * 3 + y) % 17 == 0 && oreLead != null) sr.sprite = oreLead;
+                    else if ((x + y) % 5 == 0 && stone != null) sr.sprite = stone;
+                    else sr.sprite = grass;
                     sr.sortingOrder = -10;
+                    _floorRenderers.Add(sr);
                 }
             }
+        }
+
+        private void ApplyFloorTheme(string mapId, string skinId)
+        {
+            string key = (mapId ?? "") + "|" + (skinId ?? "");
+            if (_appliedFloorThemeKey == key) return;
+            _appliedFloorThemeKey = key;
+
+            Color tint = Color.white;
+            if (skinId == "map_skin_spring_wealth_set") tint = new Color(1.0f, 0.94f, 0.80f);
+            else if (mapId == "jade_spring_realm") tint = new Color(0.84f, 0.96f, 0.92f);
+            else if (mapId == "artisan_foundry") tint = new Color(0.95f, 0.88f, 0.78f);
+
+            for (int i = 0; i < _floorRenderers.Count; i++)
+            {
+                if (_floorRenderers[i] != null) _floorRenderers[i].color = tint;
+            }
+        }
+
+        private void CreateCursorMarker()
+        {
+            var go = new GameObject("CursorTileMarker");
+            go.transform.SetParent(_worldRoot, false);
+            _cursorMarkerSr = go.AddComponent<SpriteRenderer>();
+            Sprite sp = vfxAndJuice != null ? vfxAndJuice.GetRingSprite() : null;
+            if (sp == null && artRegistry != null) sp = artRegistry.GetSprite("design-kit/icon-blueprint");
+            _cursorMarkerSr.sprite = sp;
+            _cursorMarkerSr.color = new Color(0.35f, 1f, 0.72f, 0.75f);
+            _cursorMarkerSr.sortingOrder = 0;
+        }
+
+        private void UpdateCursorMarker()
+        {
+            if (_cursorMarkerSr == null || inputController == null) return;
+            Vector2Int tile = inputController.CursorTile;
+            _cursorMarkerSr.transform.position = new Vector3(tile.x - 16f, tile.y - 12f, -0.05f);
+            float pulse = 1.05f + 0.08f * Mathf.Sin(Time.unscaledTime * 6f);
+            _cursorMarkerSr.transform.localScale = Vector3.one * pulse;
         }
 
         private void RenderSnapshot(BattleSnapshotDto snap)
@@ -973,11 +1215,22 @@ namespace Tiangong.Gameplay
             if (!string.IsNullOrEmpty(snap.shared_map_skin_id))
                 _activeMapSkinId = snap.shared_map_skin_id;
 
+            ApplyFloorTheme(snap.map_id, _activeMapSkinId);
+
+            if (_prevCoreHp > 0 && snap.core_hp < _prevCoreHp)
+            {
+                cameraController?.AddTrauma(0.26f);
+                vfxAndJuice?.HitStop(0.04f, 0.12f);
+                audioDirector?.PlayHit();
+            }
+            _prevCoreHp = snap.core_hp;
+
             int copper = 0, lead = 0, silicon = 0;
             if (snap.resources != null)
             {
-                foreach (var r in snap.resources)
+                for (int i = 0; i < snap.resources.Length; i++)
                 {
+                    var r = snap.resources[i];
                     if (r.item_id == "copper") copper = r.amount;
                     else if (r.item_id == "lead") lead = r.amount;
                     else if (r.item_id == "silicon") silicon = r.amount;
@@ -985,163 +1238,474 @@ namespace Tiangong.Gameplay
             }
             if (resourceBarText != null)
             {
-                string skinTag = string.IsNullOrEmpty(_activeMapSkinId) ? "经典仙阵" : "招财全图换皮(0数值)";
-                resourceBarText.text = $"[{snap.map_id} · {skinTag}] 波次 {snap.wave}/{snap.max_waves} ({snap.phase}) · 仙核 {snap.core_hp}/{snap.core_max_hp} · 灵铜 {copper} · 仙铅 {lead} · 灵硅 {silicon}";
+                string hudKey = $"{snap.map_id}|{_activeMapSkinId}|{snap.wave}/{snap.max_waves}|{snap.phase}|{snap.core_hp}/{snap.core_max_hp}|{copper}|{lead}|{silicon}|{snap.synergy_triggers}";
+                if (hudKey != _lastHudKey)
+                {
+                    _lastHudKey = hudKey;
+                    string skinTag = string.IsNullOrEmpty(_activeMapSkinId) ? "经典仙阵" : "招财全图换皮(0数值)";
+                    string synTag = snap.synergy_triggers > 0 ? $" · 合击x{snap.synergy_triggers}" : "";
+                    resourceBarText.text = $"[{snap.map_id} · {skinTag}] 波次 {snap.wave}/{snap.max_waves} ({snap.phase}) · 仙核 {snap.core_hp}/{snap.core_max_hp} · 铜 {copper} · 铅 {lead} · 硅 {silicon}{synTag}";
+                }
+            }
+            if (wavePreviewText != null)
+            {
+                string preview = string.IsNullOrEmpty(snap.next_wave_preview) ? "" : $"下波情报：{snap.next_wave_preview}";
+                if (preview != _lastWavePreviewStr)
+                {
+                    _lastWavePreviewStr = preview;
+                    wavePreviewText.text = preview;
+                }
             }
 
             bool springWealthSkin = _activeMapSkinId == "map_skin_spring_wealth_set";
-            if (snap.encounter != null && snap.encounter.active && snap.encounter.options != null && snap.encounter.options.Length > 0)
+            bool encActive = snap.encounter != null && snap.encounter.active && snap.encounter.options != null && snap.encounter.options.Length > 0;
+            if (encActive != _encounterModalOpen)
             {
-                var labels = new List<string>(snap.encounter.options.Length);
-                for (int i = 0; i < snap.encounter.options.Length; i++)
-                    labels.Add($"[{i + 1}]{snap.encounter.options[i].title}");
-                SetStatus($"波次奇遇：{string.Join(" ", labels)} | T重随(剩{snap.encounter.rerolls_left}) | X跳过(+{snap.encounter.skip_copper_bonus}铜/{snap.encounter.skip_lead_bonus}铅)");
+                _encounterModalOpen = encActive;
+                if (encounterPanel != null) encounterPanel.SetActive(encActive);
+                if (inputController != null) inputController.ModalInputBlocked = encActive;
+                if (encActive)
+                {
+                    Selectable firstOpt = (encounterOptionButtons != null && encounterOptionButtons.Length > 0) ? encounterOptionButtons[0] : null;
+                    focusNavigator?.PushModalFocus(firstOpt, backgroundHudGroup);
+                }
+                else
+                {
+                    focusNavigator?.PopModalFocus();
+                }
+            }
+
+            if (encActive)
+            {
+                if (encounterOptionLabels != null)
+                {
+                    for (int i = 0; i < encounterOptionLabels.Length; i++)
+                    {
+                        if (encounterOptionLabels[i] == null) continue;
+                        bool hasOpt = i < snap.encounter.options.Length;
+                        if (encounterOptionButtons != null && i < encounterOptionButtons.Length && encounterOptionButtons[i] != null)
+                            encounterOptionButtons[i].gameObject.SetActive(hasOpt);
+                        if (hasOpt)
+                            encounterOptionLabels[i].text = $"[{i + 1}] {snap.encounter.options[i].title}\n{snap.encounter.options[i].description}";
+                    }
+                }
             }
             else if (!string.IsNullOrEmpty(snap.ai_intent_hint) && snap.ai_intent_hint != _lastAiIntentHint)
             {
                 _lastAiIntentHint = snap.ai_intent_hint;
                 SetStatus($"敌军动向：{snap.ai_intent_hint}");
             }
+            if (!string.IsNullOrEmpty(snap.last_voice_cue) && snap.last_voice_cue != _lastPhase)
+            {
+                _lastPhase = snap.last_voice_cue;
+                SetStatus(snap.last_voice_cue);
+            }
+
             SyncBuildings(snap.buildings, springWealthSkin);
-            SyncEnemies(snap.enemies);
+            SyncEnemies(snap.enemies, snap.phase == "wave");
             SyncProjectiles(snap.projectiles, springWealthSkin);
+            RenderPowerBeams();
         }
 
         private void SyncBuildings(BuildingDto[] list, bool springWealthSkin)
         {
-            var alive = new HashSet<int>();
+            _aliveScratch.Clear();
+            _powerNodeBuf.Clear();
+            _poweredBuf.Clear();
             Color visualTint = springWealthSkin ? new Color(1f, 0.92f, 0.72f) : Color.white;
+            Sprite ringSp = vfxAndJuice != null ? vfxAndJuice.GetRingSprite() : null;
+
             if (list != null)
             {
-                foreach (var b in list)
+                for (int i = 0; i < list.Length; i++)
                 {
-                    alive.Add(b.id);
-                    if (!_buildingViews.TryGetValue(b.id, out var go))
+                    var b = list[i];
+                    _aliveScratch.Add(b.id);
+                    if (!_buildingViews.TryGetValue(b.id, out var bv))
                     {
-                        go = new GameObject($"B_{b.block_type}_{b.id}");
-                        go.transform.SetParent(_worldRoot, false);
-                        var sr = go.AddComponent<SpriteRenderer>();
-                        sr.sprite = artRegistry != null ? artRegistry.GetSprite("runtime/" + b.sprite_key) : null;
-                        sr.sortingOrder = 1;
-
-                        if (b.block_type == "regen-projector" && artRegistry != null)
+                        bv = PopOrCreateBuildingView();
+                        bv.root.name = $"B_{b.block_type}_{b.id}";
+                        bv.blockType = b.block_type;
+                        bv.isTurret = b.block_type == "duo" || b.block_type == "scatter" || b.block_type == "arc" || b.block_type == "hail";
+                        bv.isPowerNode = b.block_type == "power-node";
+                        if (bv.mainSr != null && artRegistry != null)
+                            bv.mainSr.sprite = artRegistry.GetSprite("runtime/" + b.sprite_key);
+                        if (bv.pulseSr != null)
                         {
-                            var glow = new GameObject("PulseGlow");
-                            glow.transform.SetParent(go.transform, false);
-                            var gsr = glow.AddComponent<SpriteRenderer>();
-                            gsr.sprite = artRegistry.GetSprite("runtime/blocks/defense/regen-projector-glow");
-                            gsr.sortingOrder = 2;
+                            bool hasPulse = b.block_type == "regen-projector" && artRegistry != null;
+                            bv.pulseSr.gameObject.SetActive(hasPulse);
+                            if (hasPulse) bv.pulseSr.sprite = artRegistry.GetSprite("runtime/blocks/defense/regen-projector-glow");
                         }
-                        _buildingViews[b.id] = go;
+                        if (bv.shieldSr != null)
+                        {
+                            bv.shieldSr.sprite = ringSp;
+                            bv.shieldSr.gameObject.SetActive(b.block_type == "force-projector" && ringSp != null);
+                            bv.shieldSr.transform.localScale = new Vector3(11f, 11f, 1f);
+                        }
+                        if (bv.auraSr != null)
+                        {
+                            bv.auraSr.sprite = ringSp;
+                            bv.auraSr.transform.localScale = new Vector3(1.45f, 1.45f, 1f);
+                        }
+                        _buildingViews[b.id] = bv;
+                        bv.worldPos = new Vector3(b.tile_x - 16f, b.tile_y - 12f, 0f);
+                        bv.tf.position = bv.worldPos;
+                        bv.tf.localScale = Vector3.one;
+                        vfxAndJuice?.PlayBuildPop(bv.tf);
                     }
-                    go.transform.position = new Vector3(b.tile_x - 16f, b.tile_y - 12f, 0f);
-                    var mainSr = go.GetComponent<SpriteRenderer>();
-                    if (mainSr != null) mainSr.color = visualTint;
 
-                    var pulseTf = go.transform.Find("PulseGlow");
-                    if (pulseTf != null)
+                    bv.powered = b.powered;
+                    bv.worldPos = new Vector3(b.tile_x - 16f, b.tile_y - 12f, 0f);
+                    bv.tf.position = bv.worldPos;
+                    if (!bv.isTurret)
+                        bv.tf.rotation = Quaternion.Euler(0f, 0f, -b.rotation * 90f);
+                    if (bv.mainSr != null)
+                        bv.mainSr.color = visualTint;
+                    if (bv.pulseSr != null && bv.pulseSr.gameObject.activeSelf)
                     {
-                        var gsr = pulseTf.GetComponent<SpriteRenderer>();
-                        if (gsr != null)
-                            gsr.color = springWealthSkin
-                                ? new Color(1f, 0.78f, 0.35f, Mathf.Clamp01(b.pulse_alpha))
-                                : new Color(0.55f, 1f, 0.72f, Mathf.Clamp01(b.pulse_alpha));
+                        bv.pulseSr.color = springWealthSkin
+                            ? new Color(1f, 0.78f, 0.35f, Mathf.Clamp01(b.pulse_alpha))
+                            : new Color(0.55f, 1f, 0.72f, Mathf.Clamp01(b.pulse_alpha));
                     }
+                    if (bv.shieldSr != null && bv.shieldSr.gameObject.activeSelf)
+                    {
+                        float alpha = Mathf.Clamp01(1f - b.shield_load) * 0.24f;
+                        bv.shieldSr.color = new Color(0.35f, 0.85f, 1f, alpha);
+                    }
+                    if (bv.auraSr != null)
+                    {
+                        bool hasSyn = !string.IsNullOrEmpty(b.synergy_tag);
+                        bv.auraSr.gameObject.SetActive(hasSyn);
+                        if (hasSyn)
+                        {
+                            bv.auraSr.color = b.synergy_tag == "lihuo_forged"
+                                ? new Color(1f, 0.55f, 0.15f, 0.55f)
+                                : new Color(0.45f, 0.78f, 1f, 0.55f);
+                        }
+                    }
+
+                    if (bv.isPowerNode) _powerNodeBuf.Add(bv);
+                    if (b.powered && !bv.isPowerNode) _poweredBuf.Add(bv);
                 }
             }
-            CleanupStale(_buildingViews, alive);
+
+            _removeScratch.Clear();
+            foreach (var kv in _buildingViews)
+            {
+                if (!_aliveScratch.Contains(kv.Key)) _removeScratch.Add(kv.Key);
+            }
+            for (int i = 0; i < _removeScratch.Count; i++)
+            {
+                int id = _removeScratch[i];
+                var view = _buildingViews[id];
+                _buildingViews.Remove(id);
+                if (view != null && view.root != null)
+                {
+                    view.root.SetActive(false);
+                    _buildingPool.Push(view);
+                }
+            }
         }
 
-        private void SyncEnemies(EnemyDto[] list)
+        private void RenderPowerBeams()
         {
-            var alive = new HashSet<int>();
-            if (list != null)
+            if (vfxAndJuice == null) return;
+            vfxAndJuice.BeginFrameBeams();
+            Color beamStart = new Color(0.45f, 0.92f, 1f, 0.45f);
+            Color beamEnd = new Color(0.60f, 1f, 0.78f, 0.25f);
+            for (int i = 0; i < _powerNodeBuf.Count; i++)
             {
-                foreach (var e in list)
+                var pn = _powerNodeBuf[i];
+                for (int j = 0; j < _poweredBuf.Count; j++)
                 {
-                    alive.Add(e.id);
-                    if (!_enemyViews.TryGetValue(e.id, out var go))
+                    var dst = _poweredBuf[j];
+                    if (Vector2.Distance(pn.worldPos, dst.worldPos) <= 4.6f)
                     {
-                        go = new GameObject($"E_{e.unit_type}_{e.id}");
-                        go.transform.SetParent(_worldRoot, false);
-                        var sr = go.AddComponent<SpriteRenderer>();
-                        sr.sprite = artRegistry != null ? artRegistry.GetSprite("runtime/" + e.sprite_key) : null;
-                        sr.sortingOrder = 3;
-
-                        if (e.unit_type == "merui" && artRegistry != null)
-                        {
-                            var heat = new GameObject("WeaponHeat");
-                            heat.transform.SetParent(go.transform, false);
-                            var hsr = heat.AddComponent<SpriteRenderer>();
-                            hsr.sprite = artRegistry.GetSprite("runtime/units/weapons/merui-weapon-heat");
-                            hsr.sortingOrder = 4;
-                        }
-                        _enemyViews[e.id] = go;
-                    }
-                    go.transform.position = new Vector3(e.x - 16f, e.y - 12f, 0f);
-                    var heatTf = go.transform.Find("WeaponHeat");
-                    if (heatTf != null)
-                    {
-                        var hsr = heatTf.GetComponent<SpriteRenderer>();
-                        if (hsr != null) hsr.color = new Color(1f, 0.55f, 0.2f, Mathf.Clamp01(e.weapon_heat));
+                        vfxAndJuice.DrawPowerBeam(pn.worldPos, dst.worldPos, beamStart, beamEnd);
                     }
                 }
             }
-            CleanupStale(_enemyViews, alive);
+            vfxAndJuice.EndFrameBeams();
+        }
+
+        private void SyncEnemies(EnemyDto[] list, bool isWave)
+        {
+            _aliveScratch.Clear();
+            float now = Time.unscaledTime;
+            if (list != null)
+            {
+                for (int i = 0; i < list.Length; i++)
+                {
+                    var e = list[i];
+                    _aliveScratch.Add(e.id);
+                    Vector3 newPos = new Vector3(e.x - 16f, e.y - 12f, e.is_flying ? -0.3f : 0f);
+                    if (!_enemyViews.TryGetValue(e.id, out var ev))
+                    {
+                        ev = PopOrCreateEnemyView();
+                        ev.root.name = $"E_{e.unit_type}_{e.id}";
+                        ev.baseColor = e.is_flying ? new Color(1f, 0.96f, 0.85f) : Color.white;
+                        if (ev.sr != null && artRegistry != null)
+                        {
+                            ev.sr.sprite = artRegistry.GetSprite("runtime/" + e.sprite_key);
+                            ev.sr.color = ev.baseColor;
+                            ev.sr.sortingOrder = e.is_flying ? 5 : 3;
+                        }
+                        if (ev.heatSr != null)
+                        {
+                            bool hasHeat = e.unit_type == "merui" && artRegistry != null;
+                            ev.heatSr.gameObject.SetActive(hasHeat);
+                            if (hasHeat) ev.heatSr.sprite = artRegistry.GetSprite("runtime/units/weapons/merui-weapon-heat");
+                        }
+                        ev.prevPos = newPos;
+                        ev.targetPos = newPos;
+                        ev.tf.position = newPos;
+                        ev.lastSnapTime = now;
+                        ev.lastHp = e.hp;
+                        ev.maxHp = Mathf.Max(1, e.max_hp);
+                        ev.hitFlashTimer = 0f;
+                        _enemyViews[e.id] = ev;
+                    }
+                    else
+                    {
+                        ev.prevPos = ev.tf.position;
+                        ev.targetPos = newPos;
+                        ev.lastSnapTime = now;
+                        if (e.hp < ev.lastHp)
+                        {
+                            if (vfxAndJuice != null && vfxAndJuice.CanTriggerFlash())
+                                ev.hitFlashTimer = 0.08f;
+                            vfxAndJuice?.SpawnBurst(newPos, new Color(1f, 0.85f, 0.4f), 3, 1.8f);
+                            audioDirector?.PlayHit();
+                        }
+                        ev.lastHp = e.hp;
+                        ev.maxHp = Mathf.Max(1, e.max_hp);
+                    }
+
+                    if (ev.hpFillSr != null && ev.hpBarGo != null)
+                    {
+                        bool damaged = e.hp < ev.maxHp;
+                        ev.hpBarGo.SetActive(damaged);
+                        if (damaged)
+                        {
+                            float ratio = Mathf.Clamp01(e.hp / (float)ev.maxHp);
+                            ev.hpFillSr.transform.localScale = new Vector3(ratio, 1f, 1f);
+                        }
+                    }
+                    if (ev.heatSr != null && ev.heatSr.gameObject.activeSelf)
+                    {
+                        ev.heatSr.color = new Color(1f, 0.55f, 0.2f, Mathf.Clamp01(e.weapon_heat));
+                    }
+                }
+            }
+
+            _removeScratch.Clear();
+            foreach (var kv in _enemyViews)
+            {
+                if (!_aliveScratch.Contains(kv.Key)) _removeScratch.Add(kv.Key);
+            }
+            for (int i = 0; i < _removeScratch.Count; i++)
+            {
+                int id = _removeScratch[i];
+                var ev = _enemyViews[id];
+                _enemyViews.Remove(id);
+                if (ev != null && ev.root != null)
+                {
+                    if (isWave && vfxAndJuice != null)
+                    {
+                        vfxAndJuice.SpawnBurst(ev.tf.position, new Color(1f, 0.45f, 0.25f), 6, 3.2f);
+                        cameraController?.AddTrauma(0.10f);
+                    }
+                    ev.root.SetActive(false);
+                    _enemyPool.Push(ev);
+                }
+            }
         }
 
         private void SyncProjectiles(ProjectileDto[] list, bool springWealthSkin)
         {
-            var alive = new HashSet<int>();
+            _aliveScratch.Clear();
+            float now = Time.unscaledTime;
             if (list != null)
             {
-                foreach (var p in list)
+                for (int i = 0; i < list.Length; i++)
                 {
-                    alive.Add(p.id);
-                    if (!_projViews.TryGetValue(p.id, out var go))
+                    var p = list[i];
+                    _aliveScratch.Add(p.id);
+                    Vector3 newPos = new Vector3(p.x - 16f, p.y - 12f, -0.5f);
+                    if (!_projViews.TryGetValue(p.id, out var pv))
                     {
-                        go = new GameObject($"P_{p.projectile_type}_{p.id}");
-                        go.transform.SetParent(_worldRoot, false);
+                        pv = PopOrCreateProjView();
+                        pv.root.name = $"P_{p.projectile_type}_{p.id}";
+                        pv.prevPos = newPos;
+                        pv.targetPos = newPos;
+                        pv.tf.position = newPos;
+                        pv.lastSnapTime = now;
+                        _projViews[p.id] = pv;
+                    }
+                    else
+                    {
+                        pv.prevPos = pv.tf.position;
+                        pv.targetPos = newPos;
+                        pv.lastSnapTime = now;
+                    }
 
-                        var backGo = new GameObject("Back");
-                        backGo.transform.SetParent(go.transform, false);
-                        var bsr = backGo.AddComponent<SpriteRenderer>();
-                        bsr.sprite = artRegistry != null ? artRegistry.GetSprite("runtime/" + p.back_sprite_key) : null;
-                        bsr.color = p.from_enemy
+                    if (pv.backSr != null)
+                    {
+                        if (pv.backKey != p.back_sprite_key && artRegistry != null)
+                        {
+                            pv.backKey = p.back_sprite_key;
+                            pv.backSr.sprite = artRegistry.GetSprite("runtime/" + p.back_sprite_key);
+                        }
+                        pv.backSr.color = p.from_enemy
                             ? new Color(1f, 0.42f, 0.35f)
                             : (springWealthSkin ? new Color(1f, 0.72f, 0.2f) : new Color(0.45f, 0.72f, 1f));
-                        bsr.sortingOrder = 5;
-
-                        var frontGo = new GameObject("Front");
-                        frontGo.transform.SetParent(go.transform, false);
-                        var fsr = frontGo.AddComponent<SpriteRenderer>();
-                        fsr.sprite = artRegistry != null ? artRegistry.GetSprite("runtime/" + p.front_sprite_key) : null;
-                        fsr.color = p.from_enemy
+                    }
+                    if (pv.frontSr != null)
+                    {
+                        if (pv.frontKey != p.front_sprite_key && artRegistry != null)
+                        {
+                            pv.frontKey = p.front_sprite_key;
+                            pv.frontSr.sprite = artRegistry.GetSprite("runtime/" + p.front_sprite_key);
+                        }
+                        pv.frontSr.color = p.from_enemy
                             ? new Color(1f, 0.85f, 0.65f)
                             : (springWealthSkin ? new Color(1f, 0.96f, 0.78f) : new Color(0.95f, 0.98f, 1f));
-                        fsr.sortingOrder = 6;
-
-                        _projViews[p.id] = go;
                     }
-                    go.transform.position = new Vector3(p.x - 16f, p.y - 12f, -0.5f);
-                    go.transform.rotation = Quaternion.Euler(0f, 0f, p.angle_deg - 90f);
+                    pv.tf.rotation = Quaternion.Euler(0f, 0f, p.angle_deg - 90f);
                 }
             }
-            CleanupStale(_projViews, alive);
+
+            _removeScratch.Clear();
+            foreach (var kv in _projViews)
+            {
+                if (!_aliveScratch.Contains(kv.Key)) _removeScratch.Add(kv.Key);
+            }
+            for (int i = 0; i < _removeScratch.Count; i++)
+            {
+                int id = _removeScratch[i];
+                var pv = _projViews[id];
+                _projViews.Remove(id);
+                if (pv != null && pv.root != null)
+                {
+                    pv.root.SetActive(false);
+                    _projPool.Push(pv);
+                }
+            }
         }
 
-        private static void CleanupStale(Dictionary<int, GameObject> pool, HashSet<int> alive)
+        private BuildingView PopOrCreateBuildingView()
         {
-            var toRemove = new List<int>();
-            foreach (var kv in pool)
+            if (_buildingPool.Count > 0)
             {
-                if (!alive.Contains(kv.Key))
-                {
-                    if (kv.Value != null) Destroy(kv.Value);
-                    toRemove.Add(kv.Key);
-                }
+                var reused = _buildingPool.Pop();
+                reused.root.SetActive(true);
+                return reused;
             }
-            foreach (int id in toRemove) pool.Remove(id);
+            var go = new GameObject("BuildingView");
+            go.transform.SetParent(_worldRoot, false);
+            var mainSr = go.AddComponent<SpriteRenderer>();
+            mainSr.sortingOrder = 1;
+
+            var glowGo = new GameObject("PulseGlow");
+            glowGo.transform.SetParent(go.transform, false);
+            var pulseSr = glowGo.AddComponent<SpriteRenderer>();
+            pulseSr.sortingOrder = 2;
+            glowGo.SetActive(false);
+
+            var shieldGo = new GameObject("ShieldRing");
+            shieldGo.transform.SetParent(go.transform, false);
+            var shieldSr = shieldGo.AddComponent<SpriteRenderer>();
+            shieldSr.sortingOrder = 0;
+            shieldGo.SetActive(false);
+
+            var auraGo = new GameObject("SynergyAura");
+            auraGo.transform.SetParent(go.transform, false);
+            var auraSr = auraGo.AddComponent<SpriteRenderer>();
+            auraSr.sortingOrder = 0;
+            auraGo.SetActive(false);
+
+            return new BuildingView
+            {
+                root = go,
+                tf = go.transform,
+                mainSr = mainSr,
+                pulseSr = pulseSr,
+                shieldSr = shieldSr,
+                auraSr = auraSr
+            };
+        }
+
+        private EnemyView PopOrCreateEnemyView()
+        {
+            if (_enemyPool.Count > 0)
+            {
+                var reused = _enemyPool.Pop();
+                reused.root.SetActive(true);
+                return reused;
+            }
+            var go = new GameObject("EnemyView");
+            go.transform.SetParent(_worldRoot, false);
+            var sr = go.AddComponent<SpriteRenderer>();
+            sr.sortingOrder = 3;
+
+            var heatGo = new GameObject("WeaponHeat");
+            heatGo.transform.SetParent(go.transform, false);
+            var heatSr = heatGo.AddComponent<SpriteRenderer>();
+            heatSr.sortingOrder = 4;
+            heatGo.SetActive(false);
+
+            var hpBarGo = new GameObject("HpBar");
+            hpBarGo.transform.SetParent(go.transform, false);
+            hpBarGo.transform.localPosition = new Vector3(0f, 0.55f, -0.1f);
+            var hpFillGo = new GameObject("Fill");
+            hpFillGo.transform.SetParent(hpBarGo.transform, false);
+            var hpFillSr = hpFillGo.AddComponent<SpriteRenderer>();
+            hpFillSr.sprite = vfxAndJuice != null ? vfxAndJuice.GetPixelSprite() : null;
+            hpFillSr.color = new Color(0.95f, 0.28f, 0.24f, 0.92f);
+            hpFillSr.sortingOrder = 6;
+            hpFillGo.transform.localScale = Vector3.one;
+            hpBarGo.transform.localScale = new Vector3(0.8f, 0.10f, 1f);
+            hpBarGo.SetActive(false);
+
+            return new EnemyView
+            {
+                root = go,
+                tf = go.transform,
+                sr = sr,
+                heatSr = heatSr,
+                hpFillSr = hpFillSr,
+                hpBarGo = hpBarGo
+            };
+        }
+
+        private ProjView PopOrCreateProjView()
+        {
+            if (_projPool.Count > 0)
+            {
+                var reused = _projPool.Pop();
+                reused.root.SetActive(true);
+                return reused;
+            }
+            var go = new GameObject("ProjView");
+            go.transform.SetParent(_worldRoot, false);
+
+            var backGo = new GameObject("Back");
+            backGo.transform.SetParent(go.transform, false);
+            var backSr = backGo.AddComponent<SpriteRenderer>();
+            backSr.sortingOrder = 5;
+
+            var frontGo = new GameObject("Front");
+            frontGo.transform.SetParent(go.transform, false);
+            var frontSr = frontGo.AddComponent<SpriteRenderer>();
+            frontSr.sortingOrder = 6;
+
+            return new ProjView
+            {
+                root = go,
+                tf = go.transform,
+                backSr = backSr,
+                frontSr = frontSr
+            };
         }
 
         private void UpdateResonanceBanner(PartyStateResponse resp)

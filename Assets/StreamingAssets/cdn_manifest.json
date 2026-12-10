@@ -1,18 +1,18 @@
 {
   "schema": "tiangong-cdn-manifest-v1",
   "max_boot_bytes": 4194304,
-  "boot_bundle_bytes": 2123262,
-  "boot_bundle_mib": 2.025,
+  "boot_bundle_bytes": 2135452,
+  "boot_bundle_mib": 2.037,
   "minigame_boot_cap_passed": true,
   "bundles": [
     {
       "bundle_id": "core-boot",
       "tier": "initial_boot",
-      "file_count": 52,
-      "raw_bytes": 2161116,
-      "compressed_bytes": 2123262,
-      "compressed_mib": 2.025,
-      "sha256": "49df0f21b41b3945dcf60dec9ef1798e28f7a45aff8d62747a06d6a4931e528c",
+      "file_count": 55,
+      "raw_bytes": 2172771,
+      "compressed_bytes": 2135452,
+      "compressed_mib": 2.037,
+      "sha256": "1b99a45bef74ddac2070ffe1f32cd4e2a3f80c62b004a8bb55543d667c2db274",
       "relative_url": "cdn-dist/core-boot.zip",
       "sample_files": [
         "atlas/ATLAS-REGIONS.json",
@@ -28,11 +28,11 @@
     {
       "bundle_id": "remote-combat-blocks",
       "tier": "remote_cdn",
-      "file_count": 208,
-      "raw_bytes": 1504374,
-      "compressed_bytes": 1521862,
-      "compressed_mib": 1.451,
-      "sha256": "1f788f13e61707b3cb59e53ea9658e352aee625f129e3f9b0a8c8c8dac93289f",
+      "file_count": 206,
+      "raw_bytes": 1494982,
+      "compressed_bytes": 1512124,
+      "compressed_mib": 1.442,
+      "sha256": "8883973e1af83b368337b836a87fbd4de66bed066b4a6712e11ed11b80ba1d56",
       "relative_url": "cdn-dist/remote-combat-blocks.zip",
       "sample_files": [
         "runtime/blocks/defense/build-tower-base.png",
@@ -48,11 +48,11 @@
     {
       "bundle_id": "remote-logistics-env",
       "tier": "remote_cdn",
-      "file_count": 467,
-      "raw_bytes": 3466671,
-      "compressed_bytes": 3547109,
-      "compressed_mib": 3.383,
-      "sha256": "95be8d17599b9d5b0a3247bed56a20a0b57266a75005613977a8c02549d139cc",
+      "file_count": 466,
+      "raw_bytes": 3464408,
+      "compressed_bytes": 3544657,
+      "compressed_mib": 3.38,
+      "sha256": "74799ca58d96041be3878812c1c63c658249602ed6ab4feb2610ee3f9feb9d87",
       "relative_url": "cdn-dist/remote-logistics-env.zip",
       "sample_files": [
         "runtime/blocks/distribution/bridge-arrow.png",
@@ -72,7 +72,7 @@
       "raw_bytes": 207511,
       "compressed_bytes": 216539,
       "compressed_mib": 0.207,
-      "sha256": "d36ddfd5418698b6690694d85a1a39d801b9a3202289878ef680e9649e7376a9",
+      "sha256": "da9b2b84f68a6fe73aeb9093d347cf0fda809d7b0c78ee72218feb55acfcd11f",
       "relative_url": "cdn-dist/remote-misc.zip",
       "sample_files": [
         "atlas/sheets/fluid-gas-atlas.png",
@@ -92,7 +92,7 @@
       "raw_bytes": 5814356,
       "compressed_bytes": 5836329,
       "compressed_mib": 5.566,
-      "sha256": "4c02e6fc03ea49767c0496d64024b7d58ff75d685b2500cee8dfe7d9567896c6",
+      "sha256": "7aeba8fc6de4488de11125695d5b72043fdebff1c692abf969235cbf2336ab60",
       "relative_url": "cdn-dist/remote-ui-extended.zip",
       "sample_files": [
         "design-kit/button_primary-disabled.png",
@@ -112,7 +112,7 @@
       "raw_bytes": 259466,
       "compressed_bytes": 271240,
       "compressed_mib": 0.259,
-      "sha256": "2d96989a8b151ef5dc9666a469319431902db999792e0fa9132a078a1fdbe22f",
+      "sha256": "8f486d26802a0149806af97df19f9fc1ad95c611450c548b2a3d19483d8cd916",
       "relative_url": "cdn-dist/remote-units.zip",
       "sample_files": [
         "runtime/units/alpha-cell.png",

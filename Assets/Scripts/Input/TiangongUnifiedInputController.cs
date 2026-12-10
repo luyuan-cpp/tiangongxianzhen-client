@@ -14,16 +14,19 @@ namespace Tiangong.InputSystemBridge
         public Vector2Int CursorTile { get; private set; } = new Vector2Int(16, 10);
         public int SelectedBuildSlot { get; private set; }
         public bool IsUsingGamepad { get; private set; }
+        public bool ModalInputBlocked { get; set; }
 
         public event Action<Vector2Int, int> OnPlaceRequested;
         public event Action<Vector2Int> OnRemoveRequested;
         public event Action OnDeployBlueprintRequested;
         public event Action OnStartWaveRequested;
+        public event Action<int> OnBuildSlotChanged;
 
         private float _moveCooldown;
 
         private void Update()
         {
+            if (ModalInputBlocked) return;
             HandleKeyboardAndGamepad();
             HandlePointerOrTouch();
         }
@@ -54,19 +57,19 @@ namespace Tiangong.InputSystemBridge
             {
                 if (UnityEngine.Input.GetKeyDown(KeyCode.Alpha1 + i))
                 {
-                    SelectedBuildSlot = i;
+                    SelectBuildSlot(i);
                 }
             }
 
             if (UnityEngine.Input.GetKeyDown(KeyCode.JoystickButton4))
             {
                 IsUsingGamepad = true;
-                SelectedBuildSlot = (SelectedBuildSlot + 5) % 6;
+                SelectBuildSlot((SelectedBuildSlot + 5) % 6);
             }
             if (UnityEngine.Input.GetKeyDown(KeyCode.JoystickButton5))
             {
                 IsUsingGamepad = true;
-                SelectedBuildSlot = (SelectedBuildSlot + 1) % 6;
+                SelectBuildSlot((SelectedBuildSlot + 1) % 6);
             }
 
             if (UnityEngine.Input.GetKeyDown(KeyCode.Space) || UnityEngine.Input.GetKeyDown(KeyCode.JoystickButton0))
@@ -90,17 +93,22 @@ namespace Tiangong.InputSystemBridge
         private void HandlePointerOrTouch()
         {
             if (Camera.main == null) return;
-            if (UnityEngine.Input.touchCount > 0 && UnityEngine.Input.GetTouch(0).phase == TouchPhase.Ended)
+            var es = UnityEngine.EventSystems.EventSystem.current;
+            if (UnityEngine.Input.touchCount > 0)
             {
-                SelectTileFromScreen(UnityEngine.Input.GetTouch(0).position, place: true);
+                Touch t = UnityEngine.Input.GetTouch(0);
+                if (t.phase == TouchPhase.Ended && (es == null || !es.IsPointerOverGameObject(t.fingerId)))
+                {
+                    SelectTileFromScreen(t.position, place: true);
+                }
                 return;
             }
-            if (UnityEngine.Input.GetMouseButtonDown(0) && !UnityEngine.EventSystems.EventSystem.current.IsPointerOverGameObject())
+            if (UnityEngine.Input.GetMouseButtonDown(0) && (es == null || !es.IsPointerOverGameObject()))
             {
                 IsUsingGamepad = false;
                 SelectTileFromScreen(UnityEngine.Input.mousePosition, place: true);
             }
-            else if (UnityEngine.Input.GetMouseButtonDown(1) && !UnityEngine.EventSystems.EventSystem.current.IsPointerOverGameObject())
+            else if (UnityEngine.Input.GetMouseButtonDown(1) && (es == null || !es.IsPointerOverGameObject()))
             {
                 SelectTileFromScreen(UnityEngine.Input.mousePosition, place: false);
                 OnRemoveRequested?.Invoke(CursorTile);
@@ -109,6 +117,7 @@ namespace Tiangong.InputSystemBridge
 
         private void SelectTileFromScreen(Vector3 screenPos, bool place)
         {
+            screenPos.z = -Camera.main.transform.position.z;
             Vector3 world = Camera.main.ScreenToWorldPoint(screenPos);
             int tx = Mathf.Clamp(Mathf.RoundToInt(world.x + 16f), 0, 31);
             int ty = Mathf.Clamp(Mathf.RoundToInt(world.y + 12f), 0, 23);
@@ -119,6 +128,18 @@ namespace Tiangong.InputSystemBridge
             }
         }
 
-        public void SelectBuildSlot(int slot) => SelectedBuildSlot = Mathf.Clamp(slot, 0, 5);
+        public void SelectBuildSlot(int slot)
+        {
+            int next = Mathf.Clamp(slot, 0, 5);
+            if (next != SelectedBuildSlot)
+            {
+                SelectedBuildSlot = next;
+                OnBuildSlotChanged?.Invoke(SelectedBuildSlot);
+            }
+            else
+            {
+                SelectedBuildSlot = next;
+            }
+        }
     }
 }

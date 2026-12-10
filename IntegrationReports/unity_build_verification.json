@@ -6,10 +6,14 @@
   "designKitNineSliceVerified": 17,
   "designKitNineSliceExpected": 17,
   "clientSelfChecksPassed": true,
-  "clientSelfCheckSummary": "4_platform_adapters+jsonutility_dtos+xuanming_rotation_skills_match+revenue_v2+pve_ai_dto+0p2w_guard_passed",
+  "clientSelfCheckSummary": "4_platform_adapters+jsonutility_dtos+v3_wave_preview+12_block_sprites+camera_vfx_audio+0p2w_guard_passed",
   "mainScenePath": "Assets/Scenes/TiangongMain.unity",
   "hasEventSystem": true,
   "hasSafeAreaFitter": true,
   "hasGamepadFocusNavigator": true,
+  "hasCameraController": true,
+  "hasVfxAndJuice": true,
+  "hasAudioDirector": true,
+  "hasSpriteAtlasV2": true,
   "status": "PASS"
 }

@@ -145,6 +145,8 @@ namespace Tiangong.Editor
             cam.backgroundColor = new Color(0.95f, 0.92f, 0.85f);
             camGo.tag = "MainCamera";
             camGo.transform.position = new Vector3(0f, 0f, -10f);
+            camGo.AddComponent<AudioListener>();
+            var camCtrl = camGo.AddComponent<TiangongCameraController>();
 
             var esGo = new GameObject("EventSystem");
             esGo.AddComponent<EventSystem>();
@@ -155,12 +157,17 @@ namespace Tiangong.Editor
             var loader = appGo.AddComponent<TiangongRemoteAssetLoader>();
             var inputCtrl = appGo.AddComponent<TiangongUnifiedInputController>();
             var focusNav = appGo.AddComponent<TiangongUiFocusNavigator>();
+            var vfxJuice = appGo.AddComponent<TiangongVfxAndJuice>();
+            var audioDir = appGo.AddComponent<TiangongAudioDirector>();
             var app = appGo.AddComponent<TiangongGameApp>();
             app.artRegistry = registry;
             app.networkClient = net;
             app.remoteAssetLoader = loader;
             app.inputController = inputCtrl;
             app.focusNavigator = focusNav;
+            app.cameraController = camCtrl;
+            app.vfxAndJuice = vfxJuice;
+            app.audioDirector = audioDir;
 
             var canvasGo = new GameObject("TiangongMainCanvas");
             var canvas = canvasGo.AddComponent<Canvas>();
@@ -176,10 +183,11 @@ namespace Tiangong.Editor
             var safeRect = safeGo.AddComponent<RectTransform>();
             SetAnchors(safeRect, Vector2.zero, Vector2.one);
             safeGo.AddComponent<TiangongSafeAreaFitter>();
+            app.backgroundHudGroup = safeGo;
 
             Font uiFont = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
 
-            // Top Header Panel
+            // Top Header Panel + Volatile Sub-Canvas (isolates per-tick HUD text from static panels)
             var topBar = CreateSlicedPanel(safeGo.transform, "TopHeaderPanel",
                 registry.GetSprite("design-kit/window_frame"),
                 new Vector2(0.02f, 0.84f), new Vector2(0.98f, 0.98f));
@@ -191,28 +199,46 @@ namespace Tiangong.Editor
             logoImg.preserveAspect = true;
             SetAnchors(logoGo.GetComponent<RectTransform>(), new Vector2(0.01f, 0.10f), new Vector2(0.20f, 0.90f));
 
-            app.statusBannerText = CreateText(topBar.transform, "StatusBanner", "天工仙阵 · 全平台多人联机道家Q版仙阵塔防工坊", uiFont, 19,
-                new Vector2(0.22f, 0.66f), new Vector2(0.98f, 0.96f));
-            app.rotationBannerText = CreateText(topBar.transform, "RotationBanner",
-                "本周五行轮换 + 十季无限循环(12点轻进度/往季免费追忆) + 4周滚存蓄水池", uiFont, 17,
-                new Vector2(0.22f, 0.36f), new Vector2(0.98f, 0.64f));
-            app.resourceBarText = CreateText(topBar.transform, "ResourceBar", "波次 0/5 · 仙核 1200/1200 · 灵铜 260 · 仙铅 160", uiFont, 17,
-                new Vector2(0.22f, 0.06f), new Vector2(0.98f, 0.34f));
+            var volatileGo = new GameObject("HudVolatileCanvas");
+            volatileGo.transform.SetParent(topBar.transform, false);
+            SetAnchors(volatileGo.AddComponent<RectTransform>(), new Vector2(0.22f, 0.04f), new Vector2(0.98f, 0.96f));
+            var volatileCanvas = volatileGo.AddComponent<Canvas>();
+            volatileCanvas.overrideSorting = true;
+            volatileCanvas.sortingOrder = 2;
 
-            // Bottom Control, Free Skills, Matchmaking, Fair Store, Pass Volumes & Quick-Build Bar
+            app.statusBannerText = CreateText(volatileGo.transform, "StatusBanner", "天工仙阵 · 全平台多人联机道家Q版仙阵塔防工坊", uiFont, 20,
+                new Vector2(0f, 0.68f), new Vector2(1f, 1f));
+            app.rotationBannerText = CreateText(volatileGo.transform, "RotationBanner",
+                "本周五行轮换 + 十季无限循环(12点轻进度/往季免费追忆) + 4周滚存蓄水池", uiFont, 18,
+                new Vector2(0f, 0.44f), new Vector2(1f, 0.67f));
+            app.resourceBarText = CreateText(volatileGo.transform, "ResourceBar", "波次 0/5 · 仙核 1200/1200 · 灵铜 260 · 仙铅 160", uiFont, 18,
+                new Vector2(0f, 0.22f), new Vector2(1f, 0.43f));
+            app.wavePreviewText = CreateText(volatileGo.transform, "WavePreview", "下波情报：准备阶段", uiFont, 18,
+                new Vector2(0f, 0f), new Vector2(1f, 0.21f));
+
+            // Bottom Control, Free Skills, Matchmaking, Fair Store, Pass Volumes & 6-Slot Quick-Build Palette
             var bottomBar = CreateSlicedPanel(safeGo.transform, "BottomControlPanel",
                 registry.GetSprite("design-kit/window_frame"),
-                new Vector2(0.02f, 0.02f), new Vector2(0.98f, 0.23f));
+                new Vector2(0.02f, 0.02f), new Vector2(0.98f, 0.24f));
 
             app.resonanceBannerText = CreateText(bottomBar.transform, "ResonanceBanner",
-                "全队视觉共享：招财全图套装/房主题/房主DLC共享 + 免费掌阵技与单槽阵印共鸣（0 数值）", uiFont, 16,
-                new Vector2(0.02f, 0.66f), new Vector2(0.46f, 0.94f));
+                "全队视觉共享：招财全图套装/房主题/房主DLC共享 + 免费掌阵技与单槽阵印共鸣（0 数值）", uiFont, 18,
+                new Vector2(0.02f, 0.72f), new Vector2(0.45f, 0.95f));
             app.fairStoreText = CreateText(bottomBar.transform, "FairStoreBanner",
-                "不肝不氪不上班：4周滚存蓄水池 / 7套免费预设 / 8.5折按缺口补齐 / 多卷永久通行证", uiFont, 16,
-                new Vector2(0.02f, 0.36f), new Vector2(0.46f, 0.64f));
+                "不肝不氪不上班：4周滚存蓄水池 / 7套免费预设 / 8.5折按缺口补齐 / 多卷永久通行证", uiFont, 18,
+                new Vector2(0.02f, 0.44f), new Vector2(0.45f, 0.70f));
 
             Sprite primaryBtn = registry.GetSprite("design-kit/button_primary");
             Sprite secondaryBtn = registry.GetSprite("design-kit/button_secondary");
+
+            string[] paletteLabels = { "1灵弩", "2灵钻", "3脉带", "4铜墙", "5散射空", "6护盾" };
+            app.buildPaletteButtons = new Button[6];
+            for (int i = 0; i < 6; i++)
+            {
+                float xMin = 0.02f + i * 0.072f;
+                app.buildPaletteButtons[i] = CreateButton(bottomBar.transform, $"BtnBuildSlot_{i + 1}", paletteLabels[i],
+                    secondaryBtn, uiFont, new Vector2(xMin, 0.08f), new Vector2(xMin + 0.068f, 0.40f));
+            }
 
             // Row 1 (right): Co-op + Matchmaking + Solo + Free Skills + Wave
             app.createPartyButton = CreateButton(bottomBar.transform, "BtnCreateParty", "创建开黑房", primaryBtn, uiFont,
@@ -242,14 +268,41 @@ namespace Tiangong.Editor
             app.startWaveButton = CreateButton(bottomBar.transform, "BtnStartWave", "开启波次", secondaryBtn, uiFont,
                 new Vector2(0.91f, 0.10f), new Vector2(0.98f, 0.46f));
 
+            // Encounter Modal Overlay (sibling of SafeAreaRoot so background CanvasGroup disables clicks cleanly)
+            var modalPanel = CreateSlicedPanel(canvasGo.transform, "EncounterModalPanel",
+                registry.GetSprite("design-kit/window_frame"),
+                new Vector2(0.18f, 0.28f), new Vector2(0.82f, 0.74f));
+            var modalTitle = CreateText(modalPanel.transform, "EncounterTitle", "波次奇遇抉择（任选一项 / 重随 / 跳过换矿）", uiFont, 22,
+                new Vector2(0.04f, 0.80f), new Vector2(0.96f, 0.94f));
+            modalTitle.alignment = TextAnchor.MiddleCenter;
+
+            app.encounterOptionButtons = new Button[3];
+            app.encounterOptionLabels = new Text[3];
+            for (int i = 0; i < 3; i++)
+            {
+                float xMin = 0.04f + i * 0.31f;
+                var optBtn = CreateButton(modalPanel.transform, $"BtnEncounterOpt_{i + 1}", $"奇遇{i + 1}", primaryBtn, uiFont,
+                    new Vector2(xMin, 0.28f), new Vector2(xMin + 0.29f, 0.76f));
+                app.encounterOptionButtons[i] = optBtn;
+                app.encounterOptionLabels[i] = optBtn.GetComponentInChildren<Text>();
+                if (app.encounterOptionLabels[i] != null) app.encounterOptionLabels[i].fontSize = 18;
+            }
+            app.encounterRerollButton = CreateButton(modalPanel.transform, "BtnEncounterReroll", "重随奇遇(T)", secondaryBtn, uiFont,
+                new Vector2(0.20f, 0.08f), new Vector2(0.46f, 0.22f));
+            app.encounterSkipButton = CreateButton(modalPanel.transform, "BtnEncounterSkip", "跳过换矿(X)", secondaryBtn, uiFont,
+                new Vector2(0.54f, 0.08f), new Vector2(0.80f, 0.22f));
+            modalPanel.SetActive(false);
+            app.encounterPanel = modalPanel;
+
             focusNav.defaultFocusTarget = app.createPartyButton;
 
+            TiangongSpriteAtlasPrebuild.EnsureAtlases();
             EditorSceneManager.SaveScene(scene, MainScenePath);
             EditorBuildSettings.scenes = new[] { new EditorBuildSettingsScene(MainScenePath, true) };
             AssetDatabase.SaveAssets();
 
-            // 3. Run automated C# client self-checks (Platform Services, JsonUtility DTO round-trip, 0-P2W guard)
-            bool selfChecksOk = RunClientSelfChecks(out string selfCheckSummary);
+            // 3. Run automated C# client self-checks (Platform Services, JsonUtility DTO round-trip, 0-P2W guard, Sprite & Scene checks)
+            bool selfChecksOk = RunClientSelfChecks(registry, camCtrl, vfxJuice, audioDir, out string selfCheckSummary);
             if (!selfChecksOk || repairedBound != RequiredRepairedKeys.Length || nineSliceVerified != RequiredNineSliceKeys.Length)
             {
                 throw new InvalidOperationException($"Client verification failed: selfChecks={selfChecksOk} ({selfCheckSummary}), repaired={repairedBound}/{RequiredRepairedKeys.Length}, nineSlice={nineSliceVerified}/{RequiredNineSliceKeys.Length}");
@@ -268,13 +321,17 @@ namespace Tiangong.Editor
                 "  \"hasEventSystem\": true,\n" +
                 "  \"hasSafeAreaFitter\": true,\n" +
                 "  \"hasGamepadFocusNavigator\": true,\n" +
+                "  \"hasCameraController\": true,\n" +
+                "  \"hasVfxAndJuice\": true,\n" +
+                "  \"hasAudioDirector\": true,\n" +
+                "  \"hasSpriteAtlasV2\": true,\n" +
                 "  \"status\": \"PASS\"\n" +
                 "}\n";
             File.WriteAllText("IntegrationReports/unity_build_verification.json", reportJson);
-            Debug.Log($"[TiangongSceneBuilder] Bound {registry.Count} sprites, 19/19 repaired, 17/17 9-slice, self-checks PASS.");
+            Debug.Log($"[TiangongSceneBuilder] Bound {registry.Count} sprites, 19/19 repaired, 17/17 9-slice, SpriteAtlasV2 + Camera/VFX/Audio + self-checks PASS.");
         }
 
-        private static bool RunClientSelfChecks(out string summary)
+        private static bool RunClientSelfChecks(TiangongArtRegistry registry, TiangongCameraController camCtrl, TiangongVfxAndJuice vfxJuice, TiangongAudioDirector audioDir, out string summary)
         {
             // Check 1: All 3 runtime bases + console-ready adapter instantiate & obey voluntary-ad/ad-free semantics
             IPlatformService[] services =
@@ -356,16 +413,41 @@ namespace Tiangong.Editor
 
             // Check 6: Human-like PvE AI snapshot & opt-in AI teammate DTO round-trip
             var sampleSnap = JsonUtility.FromJson<BattleSnapshotDto>(
-                "{\"type\":\"snapshot\",\"room_id\":\"r_ai\",\"ai_persona\":\"raider\",\"ai_tactic\":\"probe_flank\",\"ai_intent_hint\":\"【奇袭偷矿流】斥候试探左路\",\"combat_bonus\":0,\"players\":[{\"player_id\":\"ai_companion_1\",\"is_bot\":true,\"bot_persona\":\"guardian\",\"combat_bonus\":0}]}");
+                "{\"type\":\"snapshot\",\"room_id\":\"r_ai\",\"vow_mask\":5,\"next_wave_preview\":\"第3波 · 西路 · 飞蠓空袭\",\"ai_persona\":\"raider\",\"ai_tactic\":\"probe_flank\",\"ai_intent_hint\":\"【奇袭偷矿流】斥候试探左路\",\"combat_bonus\":0,\"players\":[{\"player_id\":\"ai_companion_1\",\"is_bot\":true,\"bot_persona\":\"guardian\",\"combat_bonus\":0}],\"buildings\":[{\"id\":1,\"block_type\":\"duo\",\"synergy_tag\":\"lihuo_forged\"}],\"enemies\":[{\"id\":2,\"unit_type\":\"flare\",\"armor\":0,\"is_flying\":true}]}");
             if (sampleSnap == null || sampleSnap.ai_persona != "raider" || sampleSnap.ai_tactic != "probe_flank" ||
-                string.IsNullOrEmpty(sampleSnap.ai_intent_hint) || sampleSnap.players == null || sampleSnap.players.Length != 1 ||
-                !sampleSnap.players[0].is_bot || sampleSnap.players[0].combat_bonus != 0)
+                string.IsNullOrEmpty(sampleSnap.ai_intent_hint) || sampleSnap.vow_mask != 5 ||
+                string.IsNullOrEmpty(sampleSnap.next_wave_preview) || sampleSnap.players == null || sampleSnap.players.Length != 1 ||
+                !sampleSnap.players[0].is_bot || sampleSnap.players[0].combat_bonus != 0 ||
+                sampleSnap.buildings == null || sampleSnap.buildings[0].synergy_tag != "lihuo_forged" ||
+                sampleSnap.enemies == null || !sampleSnap.enemies[0].is_flying)
             {
                 summary = "dto_pve_ai_snapshot_roundtrip_failed";
                 return false;
             }
 
-            summary = "4_platform_adapters+jsonutility_dtos+xuanming_rotation_skills_match+revenue_v2+pve_ai_dto+0p2w_guard_passed";
+            // Check 7: Verify all 12 BlockSpriteMap sprites resolve to actual assets (zero error fallback) + Audio/Camera/VFX
+            foreach (var kv in TiangongGameApp.BlockSpriteMap)
+            {
+                var sp = registry.GetSprite("runtime/" + kv.Value);
+                if (sp == null || sp == registry.fallbackErrorSprite)
+                {
+                    summary = $"broken_block_sprite:{kv.Key}->{kv.Value}";
+                    return false;
+                }
+            }
+            if (registry.GetSprite("runtime/units/flare") == registry.fallbackErrorSprite)
+            {
+                summary = "broken_unit_sprite:flare";
+                return false;
+            }
+            if (camCtrl == null || vfxJuice == null || audioDir == null ||
+                TiangongAudioDirector.LinearToDecibels(1f) != 0f || TiangongAudioDirector.LinearToDecibels(0f) > -79f)
+            {
+                summary = "scene_camera_vfx_audio_check_failed";
+                return false;
+            }
+
+            summary = "4_platform_adapters+jsonutility_dtos+v3_wave_preview+12_block_sprites+camera_vfx_audio+0p2w_guard_passed";
             return true;
         }
 
@@ -406,7 +488,7 @@ namespace Tiangong.Editor
             btn.targetGraphic = img;
             SetAnchors(go.GetComponent<RectTransform>(), min, max);
 
-            var lbl = CreateText(go.transform, "Label", label, font, 16, Vector2.zero, Vector2.one);
+            var lbl = CreateText(go.transform, "Label", label, font, 18, Vector2.zero, Vector2.one);
             lbl.alignment = TextAnchor.MiddleCenter;
             lbl.color = Color.white;
             return btn;

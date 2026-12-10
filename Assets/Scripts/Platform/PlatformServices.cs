@@ -195,7 +195,6 @@ namespace Tiangong.Platform
     {
 #if UNITY_WEBGL && !UNITY_EDITOR
         [DllImport("__Internal")] private static extern string TG_DetectWebRuntime();
-        [DllImport("__Internal")] private static extern void TG_ShowVoluntaryRewardedAd(string placementId, string goName);
 #endif
         public PlatformTier Tier => PlatformTier.WebGLMinigame;
         public PlatformChannel Channel { get; }
@@ -272,7 +271,15 @@ namespace Tiangong.Platform
                 callback?.Invoke(true, "ad_free_forever_card_skip");
                 return;
             }
-            // Strictly voluntary rewarded ad; zero forced interstitials.
+#if UNITY_WEBGL && !UNITY_EDITOR
+            var net = UnityEngine.Object.FindFirstObjectByType<Tiangong.Network.TiangongNetworkClient>();
+            if (net != null)
+            {
+                net.DispatchWebRewardedAd(placementId, callback);
+                return;
+            }
+#endif
+            // Strictly voluntary rewarded ad fallback in Editor; zero forced interstitials.
             callback?.Invoke(true, "voluntary_rewarded_completed:" + placementId);
         }
 

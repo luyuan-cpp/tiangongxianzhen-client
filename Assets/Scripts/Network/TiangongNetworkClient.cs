@@ -22,6 +22,7 @@ namespace Tiangong.Network
         [DllImport("__Internal")] private static extern int TG_WsConnect(string url, string goName);
         [DllImport("__Internal")] private static extern int TG_WsSend(string msg);
         [DllImport("__Internal")] private static extern void TG_WsClose();
+        [DllImport("__Internal")] private static extern void TG_ShowVoluntaryRewardedAd(string placementId, string goName);
 #endif
 
         [Header("Endpoints (Override at runtime or via config)")]
@@ -42,8 +43,10 @@ namespace Tiangong.Network
         private volatile bool _connected;
         private int _seq;
         private float _pingTimer;
+        private Action<bool, string> _pendingRewardedAdCb;
 
         public bool IsBattleConnected => _connected;
+        public long LastRttMs { get; private set; }
 
         private void Update()
         {
@@ -53,26 +56,45 @@ namespace Tiangong.Network
                 catch (Exception ex) { Debug.LogWarning($"[TiangongNet] Main-thread callback error: {ex.Message}"); }
             }
 
+            // Coalesce queued periodic world snapshots to latest per frame, while delivering pong/error immediately.
+            BattleSnapshotDto latestSnap = null;
             while (_incomingQueue.TryDequeue(out string raw))
             {
                 if (string.IsNullOrEmpty(raw)) continue;
                 try
                 {
                     var snap = JsonUtility.FromJson<BattleSnapshotDto>(raw);
-                    if (snap != null)
+                    if (snap == null) continue;
+                    if (snap.combat_bonus != 0)
                     {
-                        if (snap.combat_bonus != 0)
+                        Debug.LogError("[FairPlay] Rejected snapshot with non-zero combat_bonus!");
+                        continue;
+                    }
+                    if (snap.type == "pong")
+                    {
+                        if (snap.echo_client_ms > 0)
                         {
-                            Debug.LogError("[FairPlay] Rejected snapshot with non-zero combat_bonus!");
-                            continue;
+                            LastRttMs = Math.Max(0L, DateTimeOffset.UtcNow.ToUnixTimeMilliseconds() - snap.echo_client_ms);
                         }
                         OnBattleSnapshot?.Invoke(snap);
+                    }
+                    else if (snap.type == "error")
+                    {
+                        OnBattleSnapshot?.Invoke(snap);
+                    }
+                    else
+                    {
+                        latestSnap = snap;
                     }
                 }
                 catch (Exception ex)
                 {
                     Debug.LogWarning($"[TiangongNet] Failed to parse battle snapshot: {ex.Message}");
                 }
+            }
+            if (latestSnap != null)
+            {
+                OnBattleSnapshot?.Invoke(latestSnap);
             }
 
             if (_connected)
@@ -210,6 +232,24 @@ namespace Tiangong.Network
         {
             _connected = false;
             _mainThreadActions.Enqueue(() => OnBattleDisconnected?.Invoke(err));
+        }
+
+        public void DispatchWebRewardedAd(string placementId, Action<bool, string> callback)
+        {
+            _pendingRewardedAdCb = callback;
+#if UNITY_WEBGL && !UNITY_EDITOR
+            TG_ShowVoluntaryRewardedAd(placementId, gameObject.name);
+#else
+            OnRewardedAdResult("ok:" + placementId);
+#endif
+        }
+
+        public void OnRewardedAdResult(string payload)
+        {
+            var cb = _pendingRewardedAdCb;
+            _pendingRewardedAdCb = null;
+            bool ok = !string.IsNullOrEmpty(payload) && payload.StartsWith("ok:", StringComparison.Ordinal);
+            _mainThreadActions.Enqueue(() => cb?.Invoke(ok, payload ?? ""));
         }
 
 #if !UNITY_WEBGL || UNITY_EDITOR

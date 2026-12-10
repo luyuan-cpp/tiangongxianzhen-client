@@ -112,7 +112,10 @@ namespace Tiangong.Network
     {
         public string player_id;
         public string sku_id;
+        public string payment_method; // "" | "rmb" | "spirit_jade"
+        public string channel;
         public string receipt_id;
+        public string receipt_sig;
         public string gift_to_player_id;
     }
 
@@ -124,6 +127,7 @@ namespace Tiangong.Network
         public string sku_id;
         public string gift_id;
         public int combat_bonus;
+        public int spirit_jade;
         public bool owns_ad_free_card;
         public bool light_card_active;
         public long light_card_remaining_sec;
@@ -273,6 +277,7 @@ namespace Tiangong.Network
         public string mode;
         public string map_id;
         public int max_waves;
+        public int vow_mask;
         public string[] affixes;
         public bool ready;
     }
@@ -302,6 +307,24 @@ namespace Tiangong.Network
 
     // Battle Server flat DTOs (exact match to server-battle/internal/protocol/protocol.go)
     [Serializable]
+    public class BlueprintBlockDto
+    {
+        public int dx;
+        public int dy;
+        public string block_type;
+        public int rotation;
+    }
+
+    [Serializable]
+    public class CheerBroadcastDto
+    {
+        public string player_id;
+        public string nickname;
+        public string cheer_id;
+        public int tick;
+    }
+
+    [Serializable]
     public class BattleClientMessage
     {
         public string type;
@@ -310,25 +333,30 @@ namespace Tiangong.Network
         public float y;
         public int tile_x;
         public int tile_y;
+        public int end_tile_x;
+        public int end_tile_y;
         public string block_type;
         public int rotation;
         public string blueprint_id;
+        public string blueprint_seal_id;
+        public BlueprintBlockDto[] custom_blocks;
         public string skill_id;
         public string choice_id;
         public string emote_id;
+        public string cheer_id;
         public long client_ms;
     }
 
     [Serializable] public class ResourceEntryDto { public string item_id; public int amount; }
-    [Serializable] public class BattlePlayerDto { public string player_id; public string nickname; public string skin_id; public bool online; public bool is_bot; public string bot_persona; public float x; public float y; public int built_count; public int kills_assist; public string skill_1_id; public float skill_1_cd; public string skill_2_id; public float skill_2_cd; public string seal_id; public int resonance_triggers; public int combat_bonus; }
-    [Serializable] public class BuildingDto { public int id; public string block_type; public string sprite_key; public int tile_x; public int tile_y; public int rotation; public int hp; public int max_hp; public bool powered; public float pulse_alpha; public float shield_load; public string owner_id; }
-    [Serializable] public class EnemyDto { public int id; public string unit_type; public string sprite_key; public float x; public float y; public int hp; public int max_hp; public float weapon_heat; public bool is_boss; }
-    [Serializable] public class ProjectileDto { public int id; public string projectile_type; public string front_sprite_key; public string back_sprite_key; public float x; public float y; public float angle_deg; public bool from_enemy; }
+    [Serializable] public class BattlePlayerDto { public string player_id; public string nickname; public string skin_id; public string turret_vfx_id; public string build_beam_id; public string voice_pack_id; public string blueprint_seal_id; public bool is_friend_pass; public bool online; public bool is_bot; public string bot_persona; public float x; public float y; public int built_count; public int kills_assist; public string skill_1_id; public float skill_1_cd; public string skill_2_id; public float skill_2_cd; public string seal_id; public int resonance_triggers; public int combat_bonus; }
+    [Serializable] public class BuildingDto { public int id; public string block_type; public string sprite_key; public int tile_x; public int tile_y; public int rotation; public int hp; public int max_hp; public bool powered; public string synergy_tag; public float pulse_alpha; public float shield_load; public string owner_id; public string owner_vfx_id; public string owner_seal_id; }
+    [Serializable] public class EnemyDto { public int id; public string unit_type; public string sprite_key; public float x; public float y; public int hp; public int max_hp; public int armor; public bool is_flying; public float weapon_heat; public bool is_boss; }
+    [Serializable] public class ProjectileDto { public int id; public string projectile_type; public string front_sprite_key; public string back_sprite_key; public float x; public float y; public float angle_deg; public bool from_enemy; public string owner_vfx_id; }
     [Serializable] public class EncounterOptionDto { public string id; public string title; public string description; public string icon_key; }
     [Serializable] public class EncounterStateDto { public bool active; public int rerolls_left; public int skip_copper_bonus; public int skip_lead_bonus; public EncounterOptionDto[] options; }
     [Serializable] public class EmoteBroadcastDto { public string player_id; public string nickname; public string emote_id; public int tick; }
     [Serializable] public class PlayerSettlementDto { public string player_id; public string nickname; public int built_count; public int kills_assist; public int pass_xp_earned; public int spirit_jade; }
-    [Serializable] public class SettlementSummaryDto { public bool settled; public bool victory; public int waves_cleared; public int enemies_slain; public int duration_sec; public string map_id; public string shared_theme_id; public string shared_map_skin_id; public PlayerSettlementDto[] players; }
+    [Serializable] public class SettlementSummaryDto { public bool settled; public bool victory; public int waves_cleared; public int enemies_slain; public int duration_sec; public string map_id; public int vow_mask; public string puzzle_id; public int copper_spent; public int synergy_triggers; public string shared_theme_id; public string shared_map_skin_id; public PlayerSettlementDto[] players; }
 
     [Serializable]
     public class BattleSnapshotDto
@@ -336,9 +364,14 @@ namespace Tiangong.Network
         public string type;
         public string room_id;
         public string room_code;
+        public string mode;
         public string map_id;
         public int weekly_affix_id;
         public int season_id;
+        public int vow_mask;
+        public string puzzle_id;
+        public int spectator_count;
+        public int synergy_triggers;
         public int tick;
         public string phase;
         public int wave;
@@ -352,6 +385,8 @@ namespace Tiangong.Network
         public string shared_map_skin_id;
         public string last_skill_event;
         public string last_firework_by;
+        public string last_voice_cue;
+        public string next_wave_preview;
         public string ai_persona;
         public string ai_tactic;
         public string ai_intent_hint;
@@ -368,6 +403,7 @@ namespace Tiangong.Network
         public ProjectileDto[] projectiles;
         public EncounterStateDto encounter;
         public EmoteBroadcastDto last_emote;
+        public CheerBroadcastDto last_cheer;
         public SettlementSummaryDto settlement;
     }
 
@@ -433,6 +469,9 @@ namespace Tiangong.Network
         public string player_id;
         public string series_id;
         public int expected_price_cents;
+        public string channel;
+        public string receipt_id;
+        public string receipt_sig;
     }
 
     [Serializable]
@@ -575,7 +614,9 @@ namespace Tiangong.Network
         public string offer_id;
         public string chosen_sku_id;
         public int expected_price_cents;
+        public string channel;
         public string receipt_id;
+        public string receipt_sig;
     }
 
     [Serializable]

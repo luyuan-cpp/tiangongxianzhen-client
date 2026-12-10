@@ -17,8 +17,14 @@ namespace Tiangong.InputSystemBridge
             Apply();
         }
 
-        private void Update()
+        private void Start()
         {
+            Apply();
+        }
+
+        private void OnRectTransformDimensionsChange()
+        {
+            if (_rect == null) _rect = GetComponent<RectTransform>();
             if (_lastSafeArea != Screen.safeArea)
             {
                 Apply();
