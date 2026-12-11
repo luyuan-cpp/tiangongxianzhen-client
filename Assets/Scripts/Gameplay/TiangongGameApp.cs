@@ -43,6 +43,10 @@ namespace Tiangong.Gameplay
         public Button startWaveButton;
         public Button castSkill1Button;
         public Button castSkill2Button;
+        public Button lightCardTrialButton;
+        public Button chooseOneOfferButton;
+        public Button claimPassButton;
+        public Button puzzleVowButton;
         public Button[] buildPaletteButtons;
 
         [Header("Encounter Modal Panel")]
@@ -59,6 +63,14 @@ namespace Tiangong.Gameplay
         private BattleSnapshotDto _lastSnapshot;
         private string _activePassVolume = "vol1_spring_fortune";
         private string _activeMapSkinId = "";
+        private string _activeCoreSigilId = "";
+        private string _activeCardBgId = "";
+        private PuzzleViewDto _activePuzzle;
+        private int _activeVowMask;
+        private int _offlineCopperSpent;
+        private int _offlineMaxWaves = 5;
+        private int _offlineCoreMaxHp = 1200;
+        private bool _offlineChallengeReported;
         private BuildLoadoutPresetDto[] _savedLoadouts;
         private int _activeLoadoutIdx;
         private string _activeSkill1Id = "skill_pozhen_leizhen";
@@ -295,6 +307,10 @@ namespace Tiangong.Gameplay
             if (startWaveButton != null) startWaveButton.onClick.AddListener(HandleStartWave);
             if (castSkill1Button != null) castSkill1Button.onClick.AddListener(CastSkill1);
             if (castSkill2Button != null) castSkill2Button.onClick.AddListener(CastSkill2);
+            if (lightCardTrialButton != null) lightCardTrialButton.onClick.AddListener(() => { audioDirector?.PlayUiClick(); OpenLightCardOrTrial(); });
+            if (chooseOneOfferButton != null) chooseOneOfferButton.onClick.AddListener(() => { audioDirector?.PlayUiClick(); TriggerChooseOneOffer(); });
+            if (claimPassButton != null) claimPassButton.onClick.AddListener(() => { audioDirector?.PlayUiClick(); TriggerClaimPermanentPass(); });
+            if (puzzleVowButton != null) puzzleVowButton.onClick.AddListener(() => { audioDirector?.PlayUiClick(); StartFeaturedPuzzleOrCycleVow(); });
 
             if (buildPaletteButtons != null)
             {
@@ -370,6 +386,8 @@ namespace Tiangong.Gameplay
                     _auth = resp;
                     _activePassVolume = string.IsNullOrEmpty(resp.active_pass_volume_id) ? "vol1_spring_fortune" : resp.active_pass_volume_id;
                     _activeMapSkinId = resp.equipped_map_skin_id ?? "";
+                    _activeCoreSigilId = resp.equipped_core_sigil_id ?? "";
+                    _activeCardBgId = resp.equipped_card_bg_id ?? "";
                     _platform.HasPermanentAdFreeCard = resp.owns_ad_free_card;
                     SetStatus($"欢迎 {resp.nickname} · 灵玉 {resp.spirit_jade} · 永久通行证[{_activePassVolume}] XP {resp.pass_xp} · 0数值公平");
                     LoadFairStoreCatalog();
@@ -384,6 +402,12 @@ namespace Tiangong.Gameplay
         {
             networkClient?.DisconnectBattle();
             _offlineSandbox = true;
+            _activePuzzle = null;
+            _activeVowMask = 0;
+            _offlineMaxWaves = 5;
+            _offlineCoreMaxHp = 1200;
+            _offlineCopperSpent = 0;
+            _offlineChallengeReported = false;
             _offlineTick = 0;
             _offlineWave = 0;
             _offlineCopper = 260;
@@ -489,6 +513,12 @@ namespace Tiangong.Gameplay
                 if (hit || p.x < 0 || p.x > 32 || p.y < 0 || p.y > 24) _offlineProjs.RemoveAt(i);
             }
 
+            if (_offlineWave >= _offlineMaxWaves && _offlineEnemies.Count == 0 && _offlineCoreHp > 0 && !_offlineChallengeReported)
+            {
+                _offlineChallengeReported = true;
+                ReportOfflinePuzzleOrVowClear();
+            }
+
             if (_offlineTick % 2 == 0) EmitOfflineSnapshot();
         }
 
@@ -497,14 +527,16 @@ namespace Tiangong.Gameplay
             RenderSnapshot(new BattleSnapshotDto
             {
                 type = "snapshot",
-                room_id = "offline_sandbox",
-                map_id = "default_spirit_valley",
+                room_id = _activePuzzle != null ? _activePuzzle.puzzle_id : "offline_sandbox",
+                map_id = (_activePuzzle != null && _activePuzzle.spec != null && !string.IsNullOrEmpty(_activePuzzle.spec.map_id))
+                    ? _activePuzzle.spec.map_id : "default_spirit_valley",
+                vow_mask = _activeVowMask,
                 tick = _offlineTick,
                 phase = _offlineEnemies.Count > 0 ? "wave" : "prep",
                 wave = _offlineWave,
-                max_waves = 5,
+                max_waves = _offlineMaxWaves,
                 core_hp = _offlineCoreHp,
-                core_max_hp = 1200,
+                core_max_hp = _offlineCoreMaxHp,
                 shared_map_skin_id = _activeMapSkinId,
                 combat_bonus = 0,
                 resources = new[]
@@ -603,6 +635,11 @@ namespace Tiangong.Gameplay
             }
             if (_offlineSandbox)
             {
+                if ((_activeVowMask & 1) != 0)
+                {
+                    SetStatus("试炼誓约【禁技破阵】生效中：本局禁用掌阵主动技，纯凭阵图破局！");
+                    return;
+                }
                 for (int i = _offlineEnemies.Count - 1; i >= 0; i--)
                 {
                     _offlineEnemies[i].hp -= 60;
@@ -949,13 +986,170 @@ namespace Tiangong.Gameplay
                     offer_id = offerId,
                     chosen_sku_id = chosenSkuId,
                     expected_price_cents = expectedPriceCents,
+                    channel = _platform.ChannelWireName,
                     receipt_id = payRes.receiptId
                 }, (ok, resp, _) =>
                 {
                     if (ok && resp != null && resp.ok && resp.combat_bonus == 0)
+                    {
+                        if (chosenSkuId.StartsWith("sigil_")) _activeCoreSigilId = chosenSkuId;
+                        else if (chosenSkuId.StartsWith("card_bg_")) _activeCardBgId = chosenSkuId;
                         SetStatus($"自选匣直购成功！已精准入柜 {resp.granted_skus?.Length ?? 0} 件纯外观（0抽卡/0数值）");
+                    }
                 });
             });
+        }
+
+        public void OpenLightCardOrTrial()
+        {
+            if (_auth == null || networkClient == null)
+            {
+                _activeCoreSigilId = string.IsNullOrEmpty(_activeCoreSigilId) ? "sigil_taiji_fortune" : "sigil_qingcheng_star";
+                _activeMapSkinId = "map_skin_spring_wealth_set";
+                SetStatus($"离线体验仙途轻享试穿：全图招财皮肤 + 仙核阵纹[{_activeCoreSigilId}]（零每日登录打卡，0数值）");
+                if (_offlineSandbox) EmitOfflineSnapshot();
+                return;
+            }
+            TryBeforeBuyMapSkin("map_skin_spring_wealth_set");
+            LoadLightCardAndOffers();
+        }
+
+        public void TriggerChooseOneOffer()
+        {
+            if (_auth == null || networkClient == null)
+            {
+                _activeCardBgId = "card_bg_spring_gold";
+                SetStatus("离线预览「新春秘宝四选一自选匣」(¥12/原¥18·零抽卡)：已预览金箔春联分享卡底纹（0数值）");
+                return;
+            }
+            networkClient.GetJson<StoreOffersResponse>($"/api/v1/store/offers?player_id={_auth.player_id}&platform_tier={_platform.TierWireName}", (ok, resp, _) =>
+            {
+                if (!ok || resp == null || !resp.ok || !resp.iap_enabled || resp.offers == null || resp.offers.Length == 0)
+                {
+                    SetStatus("当前渠道无在售自选匣（无版号小游戏期自动隐藏真钱内购，纯合规 IAA）");
+                    return;
+                }
+                foreach (var off in resp.offers)
+                {
+                    if (off.grant_mode == "choose_one" && off.remaining_limit > 0 && off.candidate_skus != null && off.candidate_skus.Length > 0)
+                    {
+                        BuyChooseOneFestivalOffer(off.offer_id, off.candidate_skus[0], off.price_cents);
+                        return;
+                    }
+                }
+                SetStatus("四选一自选匣已达诚实限购上限（拒绝诱导连抽）");
+            });
+        }
+
+        public void TriggerClaimPermanentPass()
+        {
+            if (_auth == null || networkClient == null)
+            {
+                SetStatus($"游历手札[{_activePassVolume}]双轨制：先玩满XP再决定是否解锁¥18典藏轨，永不过期！");
+                return;
+            }
+            ClaimPermanentPassRewards("free", 0);
+        }
+
+        public void StartFeaturedPuzzleOrCycleVow()
+        {
+            if (_auth == null || networkClient == null)
+            {
+                _activeVowMask = (_activeVowMask == 0) ? 3 : ((_activeVowMask == 3) ? 7 : 0);
+                StartOfflinePuzzleOrVowSandbox(null, _activeVowMask);
+                return;
+            }
+            networkClient.GetJson<PuzzleListResponse>($"/api/v1/puzzle/list?player_id={_auth.player_id}&tab=hot", (ok, resp, _) =>
+            {
+                if (ok && resp != null && resp.ok && resp.puzzles != null && resp.puzzles.Length > 0)
+                {
+                    StartOfflinePuzzleOrVowSandbox(resp.puzzles[0], resp.puzzles[0].spec != null ? resp.puzzles[0].spec.vow_mask : 0);
+                    return;
+                }
+                _activeVowMask = (_activeVowMask == 0) ? 3 : 7;
+                StartOfflinePuzzleOrVowSandbox(null, _activeVowMask);
+            });
+        }
+
+        public void StartOfflinePuzzleOrVowSandbox(PuzzleViewDto puzzle, int vowMask)
+        {
+            networkClient?.DisconnectBattle();
+            _offlineSandbox = true;
+            _activePuzzle = puzzle;
+            _activeVowMask = vowMask & 0x0F;
+            _offlineTick = 0;
+            _offlineWave = 0;
+            _offlineCopperSpent = 0;
+            _offlineChallengeReported = false;
+            _offlineNextId = 1;
+            _offlineBuildings.Clear();
+            _offlineEnemies.Clear();
+            _offlineProjs.Clear();
+
+            if (puzzle != null && puzzle.spec != null)
+            {
+                _offlineCopper = puzzle.spec.copper_budget;
+                _offlineLead = puzzle.spec.lead_budget;
+                _offlineMaxWaves = Mathf.Max(1, puzzle.spec.wave_count);
+                _offlineCoreMaxHp = 1200;
+                _offlineCoreHp = Mathf.Max(100, 1200 * Mathf.Clamp(puzzle.spec.core_hp_pct, 15, 100) / 100);
+                AddOfflineBuilding("core-shard", 16, 12);
+                SetStatus($"【天工残局坊】{puzzle.title} {puzzle.share_code} · 预算{_offlineCopper}铜 · 全服最低{puzzle.best_copper_spent}铜({puzzle.best_holder_name}) · 按G开波");
+            }
+            else
+            {
+                bool halfCopper = (_activeVowMask & 2) != 0;
+                bool halfCore = (_activeVowMask & 4) != 0;
+                _offlineCopper = halfCopper ? 130 : 260;
+                _offlineLead = 120;
+                _offlineMaxWaves = 3;
+                _offlineCoreMaxHp = halfCore ? 600 : 1200;
+                _offlineCoreHp = _offlineCoreMaxHp;
+                AddOfflineBuilding("core-shard", 16, 12);
+                AddOfflineBuilding("duo", 18, 12);
+                SetStatus($"【试炼誓约挑战】誓约掩码 0x{_activeVowMask:X}（禁技={(_activeVowMask & 1) != 0} 极简铜={halfCopper} 脆核={halfCore}）· 0数值荣誉 · 按G开波");
+            }
+            EmitOfflineSnapshot();
+        }
+
+        private void ReportOfflinePuzzleOrVowClear()
+        {
+            int spent = Mathf.Max(20, _offlineCopperSpent);
+            if (_auth == null || networkClient == null)
+            {
+                SetStatus($"挑战通关！本次耗铜 {spent}（登录平台服可刷新全服最低灵铜榜并生成权威分享码）");
+                return;
+            }
+            if (_activePuzzle != null)
+            {
+                networkClient.PostJson<PuzzleClearRequest, PuzzleClearResponse>("/api/v1/puzzle/clear", new PuzzleClearRequest
+                {
+                    player_id = _auth.player_id,
+                    puzzle_id = _activePuzzle.puzzle_id,
+                    victory = true,
+                    copper_spent = spent
+                }, (ok, resp, _) =>
+                {
+                    if (ok && resp != null && resp.ok && resp.combat_bonus == 0)
+                        SetStatus($"残局破局成功！耗铜 {spent} · 分享码 {resp.puzzle.share_code}（新纪录={resp.new_server_record} · 0刷金纯荣誉）");
+                });
+            }
+            else if (_activeVowMask > 0)
+            {
+                networkClient.PostJson<VowRecordRequest, VowRecordResponse>("/api/v1/vow/record", new VowRecordRequest
+                {
+                    player_id = _auth.player_id,
+                    map_id = "default_spirit_valley",
+                    vow_mask = _activeVowMask,
+                    victory = true,
+                    waves_cleared = _offlineWave,
+                    copper_spent = spent
+                }, (ok, resp, _) =>
+                {
+                    if (ok && resp != null && resp.ok && resp.card != null && resp.combat_bonus == 0)
+                        SetStatus($"试炼誓约达成！签发权威约战卡 {resp.card.share_code}（底纹[{resp.card.owner_card_bg_id}] 阵纹[{resp.card.owner_core_sigil_id}]）");
+                });
+            }
         }
 
         public void BuyOrPreviewFullMapSkinSet()
@@ -1068,6 +1262,7 @@ namespace Tiangong.Gameplay
                 if (_offlineCopper >= cost)
                 {
                     _offlineCopper -= cost;
+                    _offlineCopperSpent += cost;
                     AddOfflineBuilding(block, tile.x, tile.y);
                     EmitOfflineSnapshot();
                 }
@@ -1374,10 +1569,19 @@ namespace Tiangong.Gameplay
                     }
                     if (bv.auraSr != null)
                     {
+                        bool isCoreWithSigil = b.block_type == "core-shard" && !string.IsNullOrEmpty(_activeCoreSigilId);
                         bool hasSyn = !string.IsNullOrEmpty(b.synergy_tag);
-                        bv.auraSr.gameObject.SetActive(hasSyn);
-                        if (hasSyn)
+                        bv.auraSr.gameObject.SetActive(isCoreWithSigil || hasSyn);
+                        if (isCoreWithSigil)
                         {
+                            bv.auraSr.transform.localScale = new Vector3(2.3f, 2.3f, 1f);
+                            bv.auraSr.transform.rotation = Quaternion.Euler(0f, 0f, Time.unscaledTime * 24f);
+                            bv.auraSr.color = ResolveCoreSigilColor(_activeCoreSigilId);
+                        }
+                        else if (hasSyn)
+                        {
+                            bv.auraSr.transform.localScale = new Vector3(1.45f, 1.45f, 1f);
+                            bv.auraSr.transform.rotation = Quaternion.identity;
                             bv.auraSr.color = b.synergy_tag == "lihuo_forged"
                                 ? new Color(1f, 0.55f, 0.15f, 0.55f)
                                 : new Color(0.45f, 0.78f, 1f, 0.55f);
@@ -1708,19 +1912,44 @@ namespace Tiangong.Gameplay
             };
         }
 
+        private static Color ResolveCoreSigilColor(string sigilId)
+        {
+            switch (sigilId)
+            {
+                case "sigil_taiji_fortune": return new Color(1f, 0.78f, 0.22f, 0.72f);
+                case "sigil_qingcheng_star": return new Color(0.42f, 0.90f, 0.72f, 0.72f);
+                case "sigil_xuanshui_lotus": return new Color(0.36f, 0.76f, 1f, 0.72f);
+                case "sigil_lihuo_vermilion": return new Color(1f, 0.42f, 0.20f, 0.72f);
+                default: return new Color(1f, 0.88f, 0.55f, 0.55f);
+            }
+        }
+
         private void UpdateResonanceBanner(PartyStateResponse resp)
         {
+            if (resp != null && resp.members != null)
+            {
+                for (int i = 0; i < resp.members.Length; i++)
+                {
+                    if (string.IsNullOrEmpty(_activeCoreSigilId) && !string.IsNullOrEmpty(resp.members[i].core_sigil_id))
+                        _activeCoreSigilId = resp.members[i].core_sigil_id;
+                    if (string.IsNullOrEmpty(_activeCardBgId) && !string.IsNullOrEmpty(resp.members[i].card_bg_id))
+                        _activeCardBgId = resp.members[i].card_bg_id;
+                }
+            }
             if (resonanceBannerText == null || resp == null) return;
             string dlcNote = (resp.shared_dlc_ids != null && resp.shared_dlc_ids.Length > 0)
                 ? $" · 房主共享秘境DLC: {string.Join(",", resp.shared_dlc_ids)}"
                 : "";
+            string showcaseNote = (!string.IsNullOrEmpty(_activeCoreSigilId) || !string.IsNullOrEmpty(_activeCardBgId))
+                ? $" · 阵纹[{_activeCoreSigilId}] 底纹[{_activeCardBgId}]"
+                : "";
             if (!string.IsNullOrEmpty(resp.shared_map_skin_id) || !string.IsNullOrEmpty(resp.shared_theme_id))
             {
-                resonanceBannerText.text = $"全队视觉共享生效: 主题[{resp.shared_theme_id}] 全图套装[{resp.shared_map_skin_id}]{dlcNote}（0 数值）";
+                resonanceBannerText.text = $"全队视觉共享生效: 主题[{resp.shared_theme_id}] 全图套装[{resp.shared_map_skin_id}]{showcaseNote}{dlcNote}（0 数值）";
             }
             else
             {
-                resonanceBannerText.text = $"队伍视觉共享：任意队友装备招财全图套装/房主题或DLC即可全队共享体验{dlcNote}（0 数值）";
+                resonanceBannerText.text = $"队伍视觉共享：任意队友装备招财全图套装/房主题或DLC即可全队共享体验{showcaseNote}{dlcNote}（0 数值）";
             }
         }
 

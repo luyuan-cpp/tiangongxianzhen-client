@@ -638,4 +638,157 @@ namespace Tiangong.Network
         public int combat_bonus;
         public SeriesBundleQuoteResponse[] series;
     }
+
+    // Payment Audit Ledger, Tactical Puzzle Workshop (#TGZ:) & Self-Imposed Trial Vows (#TGV:) DTOs
+    [Serializable]
+    public class PaymentAuditRecordDto
+    {
+        public string receipt_id;
+        public string channel;
+        public string player_id;
+        public string recipient_id;
+        public string target_kind;
+        public string target_id;
+        public string[] granted_skus;
+        public int amount_cents;
+        public string gift_id;
+        public string status; // settled | refunded
+        public long created_at_ms;
+        public long refunded_at_ms;
+    }
+
+    [Serializable]
+    public class PaymentAuditListResponse
+    {
+        public bool ok;
+        public PaymentAuditRecordDto[] records;
+    }
+
+    [Serializable]
+    public class PuzzleSpecDto
+    {
+        public int copper_budget;
+        public int lead_budget;
+        public int wave_count;
+        public int core_hp_pct;
+        public int enemy_count;
+        public int vow_mask;
+        public string map_id;
+    }
+
+    [Serializable]
+    public class PuzzleViewDto
+    {
+        public string puzzle_id;
+        public string author_id;
+        public string author_nickname;
+        public string author_card_bg_id;
+        public string title;
+        public string hint;
+        public string state;
+        public int spec_revision;
+        public PuzzleSpecDto spec;
+        public int verified_copper_spent;
+        public int best_copper_spent;
+        public string best_holder_name;
+        public int attempt_count;
+        public int clear_count;
+        public int like_count;
+        public string share_code;
+        public bool player_cleared;
+        public bool player_liked;
+        public int player_best_copper;
+        public int combat_bonus; // Always 0
+    }
+
+    [Serializable]
+    public class PuzzleListResponse
+    {
+        public bool ok;
+        public string tab;
+        public int total_cleared;
+        public int total_author_likes;
+        public string honor_title;
+        public int combat_bonus;
+        public PuzzleViewDto[] puzzles;
+    }
+
+    [Serializable]
+    public class PuzzleClearRequest
+    {
+        public string player_id;
+        public string puzzle_id;
+        public bool victory;
+        public int copper_spent;
+    }
+
+    [Serializable]
+    public class PuzzleClearResponse
+    {
+        public bool ok;
+        public bool new_server_record;
+        public int granted_jade; // Always 0 (anti-farming)
+        public int combat_bonus; // Always 0
+        public PuzzleViewDto puzzle;
+    }
+
+    [Serializable]
+    public class TrialVowDefDto
+    {
+        public int bit;
+        public string name;
+        public string description;
+        public int combat_bonus; // Always 0
+    }
+
+    [Serializable]
+    public class VowChallengeCardDto
+    {
+        public string card_id;
+        public string share_code;
+        public string owner_id;
+        public string owner_nickname;
+        public string owner_card_bg_id;
+        public string owner_core_sigil_id;
+        public string map_id;
+        public int vow_mask;
+        public int vow_count;
+        public int waves_cleared;
+        public int copper_spent;
+        public long created_at_ms;
+        public int combat_bonus; // Always 0
+    }
+
+    [Serializable]
+    public class VowStatusResponse
+    {
+        public bool ok;
+        public int best_vow_mask;
+        public int best_vow_count;
+        public int best_vow_copper_spent;
+        public int combat_bonus;
+        public TrialVowDefDto[] vows;
+        public VowChallengeCardDto[] share_cards;
+    }
+
+    [Serializable]
+    public class VowRecordRequest
+    {
+        public string player_id;
+        public string map_id;
+        public int vow_mask;
+        public bool victory;
+        public int waves_cleared;
+        public int copper_spent;
+    }
+
+    [Serializable]
+    public class VowRecordResponse
+    {
+        public bool ok;
+        public bool new_best;
+        public int granted_jade; // Always 0
+        public int combat_bonus; // Always 0
+        public VowChallengeCardDto card;
+    }
 }

@@ -216,16 +216,16 @@ namespace Tiangong.Editor
             app.wavePreviewText = CreateText(volatileGo.transform, "WavePreview", "下波情报：准备阶段", uiFont, 18,
                 new Vector2(0f, 0f), new Vector2(1f, 0.21f));
 
-            // Bottom Control, Free Skills, Matchmaking, Fair Store, Pass Volumes & 6-Slot Quick-Build Palette
+            // Bottom Control, Free Skills, Matchmaking, Fair Store, Revenue V2, Puzzle/Vow & 6-Slot Quick-Build Palette
             var bottomBar = CreateSlicedPanel(safeGo.transform, "BottomControlPanel",
                 registry.GetSprite("design-kit/window_frame"),
-                new Vector2(0.02f, 0.02f), new Vector2(0.98f, 0.24f));
+                new Vector2(0.02f, 0.02f), new Vector2(0.98f, 0.27f));
 
             app.resonanceBannerText = CreateText(bottomBar.transform, "ResonanceBanner",
-                "全队视觉共享：招财全图套装/房主题/房主DLC共享 + 免费掌阵技与单槽阵印共鸣（0 数值）", uiFont, 18,
+                "全队视觉共享：招财全图套装/房主题/仙核阵纹/战报底纹/房主DLC共享（0 数值）", uiFont, 18,
                 new Vector2(0.02f, 0.72f), new Vector2(0.45f, 0.95f));
             app.fairStoreText = CreateText(bottomBar.transform, "FairStoreBanner",
-                "不肝不氪不上班：4周滚存蓄水池 / 7套免费预设 / 8.5折按缺口补齐 / 多卷永久通行证", uiFont, 18,
+                "不肝不氪不上班：4卷双轨手札 / 轻享礼遇 / 四选一自选匣 / 天工残局坊与誓约", uiFont, 18,
                 new Vector2(0.02f, 0.44f), new Vector2(0.45f, 0.70f));
 
             Sprite primaryBtn = registry.GetSprite("design-kit/button_primary");
@@ -240,33 +240,43 @@ namespace Tiangong.Editor
                     secondaryBtn, uiFont, new Vector2(xMin, 0.08f), new Vector2(xMin + 0.068f, 0.40f));
             }
 
-            // Row 1 (right): Co-op + Matchmaking + Solo + Free Skills + Wave
+            // Row 1 (right): Co-op + Matchmaking + Solo + Free Skills
             app.createPartyButton = CreateButton(bottomBar.transform, "BtnCreateParty", "创建开黑房", primaryBtn, uiFont,
-                new Vector2(0.47f, 0.54f), new Vector2(0.55f, 0.90f));
+                new Vector2(0.47f, 0.68f), new Vector2(0.55f, 0.94f));
             app.startBattleButton = CreateButton(bottomBar.transform, "BtnStartBattle", "开启联机", primaryBtn, uiFont,
-                new Vector2(0.56f, 0.54f), new Vector2(0.64f, 0.90f));
+                new Vector2(0.56f, 0.68f), new Vector2(0.64f, 0.94f));
             app.quickMatchButton = CreateButton(bottomBar.transform, "BtnQuickMatch", "弹性补位", secondaryBtn, uiFont,
-                new Vector2(0.65f, 0.54f), new Vector2(0.73f, 0.90f));
+                new Vector2(0.65f, 0.68f), new Vector2(0.73f, 0.94f));
             app.soloQuickPlayButton = CreateButton(bottomBar.transform, "BtnSoloQuickPlay", "单人秒开", secondaryBtn, uiFont,
-                new Vector2(0.74f, 0.54f), new Vector2(0.81f, 0.90f));
+                new Vector2(0.74f, 0.68f), new Vector2(0.81f, 0.94f));
             app.castSkill1Button = CreateButton(bottomBar.transform, "BtnCastSkill1", "紫霄雷阵Q", primaryBtn, uiFont,
-                new Vector2(0.82f, 0.54f), new Vector2(0.90f, 0.90f));
+                new Vector2(0.82f, 0.68f), new Vector2(0.90f, 0.94f));
             app.castSkill2Button = CreateButton(bottomBar.transform, "BtnCastSkill2", "太清灵盾E", primaryBtn, uiFont,
-                new Vector2(0.91f, 0.54f), new Vector2(0.98f, 0.90f));
+                new Vector2(0.91f, 0.68f), new Vector2(0.98f, 0.94f));
 
             // Row 2 (right): Full-Map Skin Set + 8.5x Series Bundle + Multi-Volume Pass + Trial/DLC + Blueprint + Wave
             app.fairStoreButton = CreateButton(bottomBar.transform, "BtnMapSkinSet", "招财全图套", primaryBtn, uiFont,
-                new Vector2(0.47f, 0.10f), new Vector2(0.55f, 0.46f));
+                new Vector2(0.47f, 0.38f), new Vector2(0.55f, 0.64f));
             app.seriesBundleButton = CreateButton(bottomBar.transform, "BtnSeriesBundle", "8.5折补齐", secondaryBtn, uiFont,
-                new Vector2(0.56f, 0.10f), new Vector2(0.64f, 0.46f));
-            app.passVolumeSwitchButton = CreateButton(bottomBar.transform, "BtnPassVolumes", "永久通行证", secondaryBtn, uiFont,
-                new Vector2(0.65f, 0.10f), new Vector2(0.73f, 0.46f));
+                new Vector2(0.56f, 0.38f), new Vector2(0.64f, 0.64f));
+            app.passVolumeSwitchButton = CreateButton(bottomBar.transform, "BtnPassVolumes", "切换4卷", secondaryBtn, uiFont,
+                new Vector2(0.65f, 0.38f), new Vector2(0.73f, 0.64f));
             app.voluntaryAdOrDlcButton = CreateButton(bottomBar.transform, "BtnTieredPerk", "试用/DLC", secondaryBtn, uiFont,
-                new Vector2(0.74f, 0.10f), new Vector2(0.81f, 0.46f));
+                new Vector2(0.74f, 0.38f), new Vector2(0.81f, 0.64f));
             app.deployBlueprintButton = CreateButton(bottomBar.transform, "BtnBlueprint", "一键蓝图", secondaryBtn, uiFont,
-                new Vector2(0.82f, 0.10f), new Vector2(0.90f, 0.46f));
+                new Vector2(0.82f, 0.38f), new Vector2(0.90f, 0.64f));
             app.startWaveButton = CreateButton(bottomBar.transform, "BtnStartWave", "开启波次", secondaryBtn, uiFont,
-                new Vector2(0.91f, 0.10f), new Vector2(0.98f, 0.46f));
+                new Vector2(0.91f, 0.38f), new Vector2(0.98f, 0.64f));
+
+            // Row 3 (right): Revenue V2 & Differentiator Direct Actions (Light Card Trial, Choose-One Box, Dual-Track Pass Claim, Puzzle & Vows)
+            app.lightCardTrialButton = CreateButton(bottomBar.transform, "BtnLightCardTrial", "轻享试穿", secondaryBtn, uiFont,
+                new Vector2(0.47f, 0.08f), new Vector2(0.59f, 0.34f));
+            app.chooseOneOfferButton = CreateButton(bottomBar.transform, "BtnChooseOneOffer", "四选一匣", primaryBtn, uiFont,
+                new Vector2(0.60f, 0.08f), new Vector2(0.72f, 0.34f));
+            app.claimPassButton = CreateButton(bottomBar.transform, "BtnClaimPass", "手札领奖", secondaryBtn, uiFont,
+                new Vector2(0.73f, 0.08f), new Vector2(0.85f, 0.34f));
+            app.puzzleVowButton = CreateButton(bottomBar.transform, "BtnPuzzleVow", "残局誓约", primaryBtn, uiFont,
+                new Vector2(0.86f, 0.08f), new Vector2(0.98f, 0.34f));
 
             // Encounter Modal Overlay (sibling of SafeAreaRoot so background CanvasGroup disables clicks cleanly)
             var modalPanel = CreateSlicedPanel(canvasGo.transform, "EncounterModalPanel",
@@ -447,7 +457,22 @@ namespace Tiangong.Editor
                 return false;
             }
 
-            summary = "4_platform_adapters+jsonutility_dtos+v3_wave_preview+12_block_sprites+camera_vfx_audio+0p2w_guard_passed";
+            // Check 8: Payment Audit, Tactical Puzzle Workshop (#TGZ:) & Trial Vow Share Cards (#TGV:) DTO round-trip
+            var samplePz = JsonUtility.FromJson<PuzzleListResponse>(
+                "{\"ok\":true,\"tab\":\"hot\",\"total_cleared\":2,\"honor_title\":\"初窥门径\",\"combat_bonus\":0,\"puzzles\":[{\"puzzle_id\":\"pz_official_1\",\"title\":\"一塔破千军\",\"share_code\":\"#TGZ:pz_official_1#\",\"best_copper_spent\":70,\"combat_bonus\":0,\"spec\":{\"copper_budget\":90,\"wave_count\":1,\"core_hp_pct\":100}}]}");
+            var sampleVow = JsonUtility.FromJson<VowRecordResponse>(
+                "{\"ok\":true,\"new_best\":true,\"granted_jade\":0,\"combat_bonus\":0,\"card\":{\"card_id\":\"vc_1\",\"share_code\":\"#TGV:vc_1#\",\"owner_card_bg_id\":\"card_bg_spring_gold\",\"owner_core_sigil_id\":\"sigil_taiji_fortune\",\"vow_mask\":7,\"vow_count\":3,\"combat_bonus\":0}}");
+            var sampleAud = JsonUtility.FromJson<PaymentAuditListResponse>(
+                "{\"ok\":true,\"records\":[{\"receipt_id\":\"rcpt_1\",\"channel\":\"steam\",\"status\":\"settled\",\"amount_cents\":1800}]}");
+            if (samplePz == null || !samplePz.ok || samplePz.combat_bonus != 0 || samplePz.puzzles == null || samplePz.puzzles.Length != 1 ||
+                sampleVow == null || sampleVow.granted_jade != 0 || sampleVow.combat_bonus != 0 || sampleVow.card == null || sampleVow.card.vow_count != 3 ||
+                sampleAud == null || sampleAud.records == null || sampleAud.records.Length != 1)
+            {
+                summary = "dto_payment_puzzle_vow_roundtrip_failed";
+                return false;
+            }
+
+            summary = "4_platform_adapters+jsonutility_dtos+v3_wave_preview+12_block_sprites+camera_vfx_audio+revenue_v2+puzzle_vow+0p2w_guard_passed";
             return true;
         }
 
